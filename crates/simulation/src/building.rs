@@ -21,7 +21,7 @@ pub struct Building {
 
 impl Building {
     /// Tiles along each side. Every building is a square.
-    pub const SIZE: usize = 3;
+    pub const SIZE: usize = REACH + 1 + REACH;
 
     pub fn place(&self) -> Place {
         self.tile.middle()
@@ -29,7 +29,7 @@ impl Building {
 }
 
 /// Tiles on each side of the middle
-const REACH: usize = Building::SIZE / 2;
+const REACH: usize = 1;
 
 /// The tiles below a building with the given middle. At the edge of the map, tiles repeat.
 pub fn footprint(middle: Tile) -> impl Iterator<Item = Tile> {

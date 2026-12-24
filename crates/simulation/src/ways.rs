@@ -5,8 +5,6 @@ use crate::{Building, BuildingId, Ground, Island, Place, Tile, building::footpri
 
 /// Tiles of the pier, from the shore to where the boat stops
 pub const PIER_LENGTH: usize = 5;
-/// Close enough that a straight line does not jump over the corner of a building
-const SAMPLE: f32 = 0.2;
 
 /// What a guest finds on a tile
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,9 +160,22 @@ impl Ways {
                 .any(|end| tile == end || (building.is_some() && building == self.building(end)))
     }
 
+    /// All tiles on a straight line
     fn on_line(from: Place, to: Place) -> impl Iterator<Item = Tile> {
-        let samples = (from.distance(to) / SAMPLE).ceil().max(1.0) as usize;
-        (0..=samples).map(move |sample| from.toward(to, sample as f32 / samples as f32).tile())
+        // Where the line goes from one tile into the next, from 0 at the start to 1 at the end
+        let crossings = |from: f32, to: f32| {
+            let first = from.min(to).floor() as i32 + 1;
+            let end = from.max(to).ceil() as i32;
+            (first..end).map(move |edge| (edge as f32 - from) / (to - from))
+        };
+        let mut parts = vec![0.0, 1.0];
+        parts.extend(crossings(from.x, to.x));
+        parts.extend(crossings(from.z, to.z));
+        parts.sort_by(f32::total_cmp);
+        (1..parts.len()).map(move |next| {
+            let middle = (parts[next - 1] + parts[next]) / 2.0;
+            from.toward(to, middle).tile()
+        })
     }
 
     /// Spreads out from the start tile by tile, like water, until it is done. For every tile
@@ -269,6 +280,22 @@ mod tests {
     fn a_free_way_is_straight() {
         let route = land_with(&[(20, 20)]).route(place(10, 10), place(30, 12));
         assert_eq!(route, [place(30, 12)]);
+    }
+
+    #[test]
+    fn a_line_has_all_its_tiles() {
+        let tiles = |from: (f32, f32), to: (f32, f32)| -> Vec<_> {
+            let [from, to] = [from, to].map(|(x, z)| Place { x, z });
+            Ways::on_line(from, to)
+                .map(|tile| (tile.x, tile.z))
+                .collect()
+        };
+        assert_eq!(tiles((2.5, 3.5), (2.5, 3.5)), [(2, 3)]);
+        assert_eq!(tiles((5.0, 3.0), (5.0, 3.0)), [(5, 3)]);
+        assert_eq!(tiles((2.5, 3.5), (4.5, 3.5)), [(2, 3), (3, 3), (4, 3)]);
+        // It only touches the corner of the second tile.
+        assert_eq!(tiles((2.5, 3.52), (3.5, 4.5)), [(2, 3), (2, 4), (3, 4)]);
+        assert_eq!(tiles((3.5, 4.5), (2.5, 3.52)), [(3, 4), (2, 4), (2, 3)]);
     }
 
     #[test]
