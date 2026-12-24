@@ -20,6 +20,9 @@ shows one island and lets the player look around.
 - **Sea level**: height 0. Everything below is under water.
 - **Quality**: how much work the graphics card gets, Low or High.
 - **Picture**: the image of the island before it is enlarged to the window.
+- **Sharpness**: how many of the window's rows High draws, 100% for all of them.
+- **Sky light**: the light that reaches the island from the whole sky, not straight from
+  the sun. It brightens the shadows.
 - **View**: where the camera is and what it looks at.
 
 ## Context
@@ -127,13 +130,44 @@ sequenceDiagram
 
 | | Low | High |
 | --- | --- | --- |
-| Picture | At most 1080 rows, enlarged to the window | Same size as the window |
+| Picture | At most 1080 rows, enlarged to the window | Same size as the window, smaller on a slow computer |
 | Smooth edges | FXAA | TAA, which uses earlier frames |
 | Shadow maps | 3 of 2048 pixels | 4 of 4096 pixels |
-| Ambient occlusion and bloom | No | Yes |
+| Bloom | No | Yes |
 
 The game starts with High on a graphics card with its own memory and with Low
-otherwise. The sky and the light that comes from it are the same for both.
+otherwise. The sky and the sky light are the same for both.
+
+The sun stands still, so the graphics card filters the sky light only once. `sky` reads
+the result back until it is no longer black, because the shaders need a different time
+to get ready on every computer, and then stops the filtering. Bevy keeps drawing the
+small image of the sky that the light comes from, which costs next to nothing. A new
+`AtmosphereEnvironmentMapLight` on the camera starts it all again, with black shadows for
+a few frames. That suits a sun that moves now and then. For one that moves all the time,
+don't stop the filtering.
+
+High measures the time between frames and draws fewer rows until the game reaches 60
+frames per second, or the rate of a slower screen. It never draws fewer rows than Low.
+After 10 seconds with enough speed it tries more rows again. When that is too slow, it
+goes back and doubles the wait, up to 5 minutes. The wait is 10 seconds again after an
+attempt that worked, or when the game gets slower for another reason. It starts again
+with every pixel when the window size or the quality changes. A window without the focus
+doesn't count, because Bevy slows it down on purpose. `--benchmark` and `--screenshot`
+always draw every pixel.
+Known limits:
+
+- It cannot tell why a frame is late. If the processor is too slow, it draws fewer rows
+  without a gain.
+- With every attempt, a computer at its limit misses some frames for about a second.
+- It tries more rows in steps of a quarter, so it can stay up to one step below the best
+  sharpness.
+- Some screens can only show a late frame at the next refresh, so a frame that is a
+  little late counts as twice as long. High then draws too few rows for some seconds.
+- While the player drags the edge of the window, a slow computer draws every pixel.
+
+Neither quality shades corners (`ScreenSpaceAmbientOcclusion`). It took about a quarter
+of the time of High, and nobody could see it on an island without buildings. Try it
+again on High when there are buildings with corners and walls.
 
 The sea is a flat mesh. Its shader draws the waves, and it knows the depth of the water
 from the mesh, so it needs no extra pass for foam and shallow water. The palms share one
@@ -146,8 +180,8 @@ mesh and one material, so the graphics card draws them together.
 
 - Property tests in `simulation` check rules for random seeds, such as "the sea
   surrounds every island".
-- Unit and property tests in `apps/game` cover each module except `hud`, `island` and
-  the sky without a window. One rule holds for every mesh: its triangles face the side
+- Unit and property tests in `apps/game` cover each module except `hud` and `island`
+  without a window. One rule holds for every mesh: its triangles face the side
   of their normals, because Bevy otherwise hides them or turns the light around.
 - `cargo test -- --ignored` starts the real game with both qualities and checks that it
   saves a picture and quits.
