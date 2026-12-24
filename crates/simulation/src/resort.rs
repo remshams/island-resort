@@ -133,9 +133,9 @@ impl Resort {
         self.outcome
     }
 
-    /// The day of the season, starting with 1
+    /// The day of the last step, starting with 1
     pub fn day(&self) -> u32 {
-        (self.step / DAY + 1).min(SEASON_DAYS)
+        self.step.saturating_sub(1) / DAY + 1
     }
 
     /// How much of the season is over, from 0 to 1
@@ -616,6 +616,25 @@ mod tests {
     }
 
     #[test]
+    fn nobody_stays_in_a_building_after_the_visit() {
+        let mut resort = resort_with(RICH, &Kind::ALL);
+        let mut waited = 0;
+        for _ in 0..DAY {
+            resort.step();
+            let is_stuck = |guest: &Guest| {
+                guest.visits().is_none()
+                    && (resort.buildings().iter()).any(|it| it.place() == guest.place())
+            };
+            waited = if resort.guests().iter().any(is_stuck) {
+                waited + 1
+            } else {
+                0
+            };
+            assert!(waited < STEPS_PER_SECOND);
+        }
+    }
+
+    #[test]
     fn guests_with_everything_go_home_happy() {
         let mut resort = resort_with(RICH, &Kind::ALL);
         pass_until(&mut resort, |resort| resort.happy_guests() >= 4);
@@ -747,6 +766,9 @@ mod tests {
         assert_eq!(resort.day(), 1);
         resort.step();
         assert_eq!(resort.money(), 1390);
+        assert_eq!(resort.day(), 1);
+        resort.step();
+        assert_eq!(resort.money(), 1390);
         assert_eq!(resort.day(), 2);
     }
 
@@ -840,7 +862,7 @@ mod tests {
                 _ => 0,
             })
             .sum();
-        let upkeep = if resort.day() > before.day() {
+        let upkeep = if resort.step.is_multiple_of(DAY) {
             before.upkeep()
         } else {
             0

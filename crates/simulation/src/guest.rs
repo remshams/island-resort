@@ -91,7 +91,7 @@ impl Guest {
         self.place
     }
 
-    /// The building they are in. Nobody sees them there.
+    /// The building they are in
     pub fn visits(&self) -> Option<Building> {
         match self.activity {
             Activity::Visiting { building, .. } => Some(building),

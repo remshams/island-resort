@@ -133,9 +133,13 @@ impl Ways {
         route
     }
 
-    /// Whether nothing is in the way on a straight line
+    /// Whether a guest can walk there straight ahead. Whoever is inside a building can leave it.
     pub fn is_free_line(&self, from: Place, to: Place) -> bool {
-        self.on_line(from, to).all(|spot| spot == Spot::Free)
+        let start = self.spots[index(from.tile())];
+        self.spots[index(to.tile())] == Spot::Free
+            && self
+                .on_line(from, to)
+                .all(|spot| spot == Spot::Free || spot == start)
     }
 
     fn on_line(&self, from: Place, to: Place) -> impl Iterator<Item = Spot> {
@@ -303,6 +307,16 @@ mod tests {
         ways.take_away(&building(0, 20, 20));
         assert_eq!(ways.building(corner), None);
         assert!(ways.is_free_line(place(18, 19), place(22, 19)));
+    }
+
+    #[test]
+    fn guests_leave_a_building_but_do_not_walk_through_others() {
+        let ways = land_with(&[(20, 20), (25, 20)]);
+        let inside = place(20, 20);
+        assert!(ways.is_free_line(inside, place(20, 24)));
+        assert!(ways.is_free_line(inside, place(23, 20)));
+        assert!(!ways.is_free_line(inside, place(28, 20)));
+        assert!(!ways.is_free_line(inside, place(21, 20)));
     }
 
     #[test]

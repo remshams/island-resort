@@ -67,8 +67,8 @@ pub(crate) fn best_site(resort: &Resort, kind: Kind) -> Option<Tile> {
         .find(|tile| resort.check(kind, *tile).is_ok())
 }
 
-/// A resort with many buildings and guests, for measurements and pictures. After about a
-/// minute enough guests have gone home happy to win the season.
+/// A resort with many buildings and guests, for measurements and pictures. After one or
+/// two minutes enough guests have gone home happy to win the season.
 pub fn full_resort(seed: u64) -> Resort {
     const PLENTY: i32 = 100_000;
     let player = SimulatedPlayer {
