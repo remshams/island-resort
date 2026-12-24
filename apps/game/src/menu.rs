@@ -5,7 +5,7 @@ use simulation::{HAPPY_GUESTS_GOAL, MONEY_GOAL, Outcome, Resort, SEASON_DAYS};
 use crate::{
     construction::Tool,
     resort::{CurrentResort, Screen, StartOver},
-    widgets::{self, BRIGHT, FAINT, text},
+    widgets::{self, BRIGHT, FAINT, money, text},
 };
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -166,20 +166,6 @@ fn summary(resort: &Resort) -> String {
         money(accounts.upkeep),
         money(resort.money()),
     )
-}
-
-/// For example "$1,250" or "-$60"
-pub fn money(amount: i32) -> String {
-    let digits = amount.unsigned_abs().to_string();
-    let mut grouped = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    let sign = if amount < 0 { "-" } else { "" };
-    format!("{sign}${grouped}")
 }
 
 fn show(
@@ -345,22 +331,6 @@ mod tests {
         let mut app = app(Screen::Start);
         click(&mut app, Choice::Quit);
         assert_eq!(app.world().resource::<Messages<AppExit>>().len(), 1);
-    }
-
-    #[test]
-    fn money_is_easy_to_read() {
-        let amounts = [0, 60, 999, 1000, 12_345, 1_234_567, -60, -1500];
-        let texts = [
-            "$0",
-            "$60",
-            "$999",
-            "$1,000",
-            "$12,345",
-            "$1,234,567",
-            "-$60",
-            "-$1,500",
-        ];
-        assert_eq!(amounts.map(money), texts);
     }
 
     #[test]

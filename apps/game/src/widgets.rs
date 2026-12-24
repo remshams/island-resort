@@ -1,4 +1,4 @@
-//! The look of buttons, panels and text, which menus and the game share
+//! The look of buttons, panels, text and amounts of money, which menus and the game share
 use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Button};
 use simulation::Kind;
 
@@ -83,5 +83,40 @@ fn color_buttons(mut buttons: Query<(&Hovered, &Chosen, &mut BackgroundColor), B
             (false, true) => HOVERED,
             (false, false) => BUTTON,
         };
+    }
+}
+
+/// For example "$1,250" or "-$60"
+pub fn money(amount: i32) -> String {
+    let digits = amount.unsigned_abs().to_string();
+    let mut grouped = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    let sign = if amount < 0 { "-" } else { "" };
+    format!("{sign}${grouped}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn money_is_easy_to_read() {
+        let amounts = [0, 60, 999, 1000, 12_345, 1_234_567, -60, -1500];
+        let texts = [
+            "$0",
+            "$60",
+            "$999",
+            "$1,000",
+            "$12,345",
+            "$1,234,567",
+            "-$60",
+            "-$1,500",
+        ];
+        assert_eq!(amounts.map(money), texts);
     }
 }

@@ -13,9 +13,8 @@ use simulation::{HAPPY_GUESTS_GOAL, Kind, MONEY_GOAL, Resort, SEASON_DAYS};
 use crate::{
     construction::{self, Pointer, Preview, Tool, name},
     graphics::Quality,
-    menu::money,
     resort::{CurrentResort, Screen, Speed},
-    widgets::{self, BAD, BRIGHT, Chosen, FAINT, GOOD, button, panel, text, write},
+    widgets::{self, BAD, BRIGHT, Chosen, FAINT, GOOD, button, money, panel, text, write},
 };
 
 /// The numbers at the top
