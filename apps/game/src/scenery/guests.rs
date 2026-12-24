@@ -1,4 +1,6 @@
 //! The guests on their walks, with a sign above the head of everyone who misses something
+use std::f32::consts::{FRAC_PI_2, TAU};
+
 use bevy::{light::NotShadowCaster, prelude::*};
 use simulation::{Guest, GuestId, Kind, Resort};
 
@@ -24,11 +26,7 @@ const SHIRTS: [Color; 6] = [
 ];
 
 #[derive(Component)]
-struct Shown {
-    id: GuestId,
-    /// Which place they take at a bar
-    seat: usize,
-}
+struct Shown(GuestId);
 
 /// The sign above the head, as a child of the guest
 #[derive(Component)]
@@ -69,7 +67,7 @@ fn welcome(
     looks: Res<Looks>,
     shown: Query<&Shown>,
 ) {
-    let newest = shown.iter().map(|shown| shown.id).max();
+    let newest = shown.iter().map(|shown| shown.0).max();
     let new = |guest: &&Guest| newest.is_none_or(|newest| guest.id() > newest);
     // The newest guests are at the end.
     for (index, guest) in resort
@@ -81,10 +79,7 @@ fn welcome(
     {
         commands.spawn((
             PartOfResort,
-            Shown {
-                id: guest.id(),
-                seat: index,
-            },
+            Shown(guest.id()),
             Mesh3d(looks.guests[index % looks.guests.len()].clone()),
             MeshMaterial3d(looks.material.clone()),
             Transform::from_translation(floor(&resort, guest.place()))
@@ -105,7 +100,7 @@ fn welcome(
 fn find<'a>(resort: &'a CurrentResort, shown: &Shown) -> Option<&'a Guest> {
     let guests = resort.guests();
     let index = guests
-        .binary_search_by_key(&shown.id, |guest| guest.id())
+        .binary_search_by_key(&shown.0, |guest| guest.id())
         .ok()?;
     Some(&guests[index])
 }
@@ -123,7 +118,7 @@ fn walk(
             commands.entity(entity).despawn();
             continue;
         };
-        let place = visible_place(&resort, guest, shown.seat);
+        let place = visible_place(&resort, guest);
         visibility.set_if_neq(match place {
             Some(_) => Visibility::Inherited,
             None => Visibility::Hidden,
@@ -134,15 +129,23 @@ fn walk(
 }
 
 /// Bungalows hide their guests. At a bar they stand around it, where everybody sees them.
-fn visible_place(resort: &Resort, guest: &Guest, seat: usize) -> Option<Vec3> {
+fn visible_place(resort: &Resort, guest: &Guest) -> Option<Vec3> {
     let Some(building) = guest.visits() else {
         return Some(floor(resort, guest.place()));
     };
+    // The others who are there have the first places.
+    let seat = (resort.guests().iter())
+        .take_while(|other| other.id() < guest.id())
+        .filter(|other| other.visits() == Some(building))
+        .count() as f32;
     let offset = match building.kind {
         Kind::Bungalow => return None,
         // In front of the counter
-        Kind::SnackBar => Vec3::new((seat % 5) as f32 * 0.5 - 1.0, 0.0, 1.0),
-        Kind::BeachBar => Quat::from_rotation_y(seat as f32 * 2.4) * Vec3::new(0.0, 0.0, 1.25),
+        Kind::SnackBar => Vec3::new(seat * 0.6 - 0.9, 0.0, 1.0),
+        Kind::BeachBar => {
+            Quat::from_rotation_y(seat * TAU / Kind::BeachBar.capacity() as f32)
+                * Vec3::new(0.0, 0.0, 1.25)
+        }
     };
     let above_the_floor = Vec3::Y * 0.15;
     Some(foundation(resort.island(), building.tile) + offset + above_the_floor)
@@ -204,7 +207,7 @@ fn guest(shirt: Color) -> Mesh {
 /// A diamond: a ball with so few corners that it has eight sides
 fn sign() -> Mesh {
     let shape = Sphere::new(0.36).mesh().uv(4, 2);
-    let upright = Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+    let upright = Transform::from_rotation(Quat::from_rotation_x(FRAC_PI_2))
         .with_scale(Vec3::new(1.0, 1.0, 1.25));
     Model::new().add(shape, Color::WHITE, upright).build()
 }
@@ -213,6 +216,24 @@ fn sign() -> Mesh {
 mod tests {
     use super::*;
     use crate::scenery::surface::assert_normals_point_to_the_front;
+
+    #[test]
+    fn nobody_stands_in_someone_else_at_a_bar() {
+        let mut resort = simulation::full_resort(7);
+        for _ in 0..100 {
+            (0..10).for_each(|_| resort.step());
+            let guests = resort.guests().iter();
+            let places: Vec<_> = guests
+                .filter(|guest| guest.visits().is_some())
+                .filter_map(|guest| visible_place(&resort, guest))
+                .collect();
+            assert!(places.len() > 1);
+            for (index, place) in places.iter().enumerate() {
+                let mut others = places[..index].iter();
+                assert!(others.all(|other| other.distance(*place) > 0.5));
+            }
+        }
+    }
 
     #[test]
     fn the_light_falls_on_the_outside_of_guests() {
