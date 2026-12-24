@@ -131,15 +131,17 @@ fn verdict(resort: &Resort) -> (&'static str, String) {
 
 /// Says which goals the player did not reach.
 fn missing(resort: &Resort) -> String {
-    let guests = HAPPY_GUESTS_GOAL.saturating_sub(resort.happy_guests());
     let short = MONEY_GOAL - resort.money();
-    match (guests, short) {
-        (0, _) => format!("You are {} short of the goal.", money(short)),
-        (_, ..=0) => format!("You needed {guests} more happy guests."),
-        _ => format!(
-            "You needed {guests} more happy guests and {}.",
-            money(short)
-        ),
+    let guests = HAPPY_GUESTS_GOAL.saturating_sub(resort.happy_guests());
+    let guests = match guests {
+        0 => return format!("You are {} short of the goal.", money(short)),
+        1 => "one more happy guest".into(),
+        _ => format!("{guests} more happy guests"),
+    };
+    if short <= 0 {
+        format!("You needed {guests}.")
+    } else {
+        format!("You needed {guests} and {}.", money(short))
     }
 }
 
@@ -303,13 +305,13 @@ mod tests {
         for (choice, day) in [(Choice::Play, 2), (Choice::StartOver, 1)] {
             let mut app = app(Screen::Paused);
             let mut resort = app.world_mut().resource_mut::<CurrentResort>();
-            (0..simulation::DAY).for_each(|_| resort.step());
+            (0..=simulation::DAY).for_each(|_| resort.step());
             click(&mut app, choice);
             assert_eq!(app.world().resource::<CurrentResort>().day(), day);
         }
         let mut app = app(Screen::Ended);
         let mut resort = app.world_mut().resource_mut::<CurrentResort>();
-        (0..simulation::DAY).for_each(|_| resort.step());
+        (0..=simulation::DAY).for_each(|_| resort.step());
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.world().resource::<CurrentResort>().day(), 1);
     }

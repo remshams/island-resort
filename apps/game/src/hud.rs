@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(value(Number::Beds, &resort), "0 of 0");
         assert_eq!(progress(Number::Beds, &resort), 0.0);
         build(&mut resort, Kind::Bungalow);
-        (0..DAY).for_each(|_| resort.step());
+        (0..=DAY).for_each(|_| resort.step());
         assert_eq!(value(Number::Beds, &resort), "4 of 4");
         assert_eq!(progress(Number::Beds, &resort), 1.0);
         assert_eq!(value(Number::Day, &resort), "2 of 12");
