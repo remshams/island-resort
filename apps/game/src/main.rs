@@ -46,7 +46,7 @@ fn main() -> AppExit {
             island::plugin(options.seed),
             scenery::plugin,
             camera::plugin,
-            graphics::plugin(options.quality),
+            graphics::plugin(options.quality, options.capture.is_none()),
             hud::plugin,
             capture::plugin(options.capture),
         ))
