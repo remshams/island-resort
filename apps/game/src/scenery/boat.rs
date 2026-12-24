@@ -50,12 +50,12 @@ fn sail(resort: Res<CurrentResort>, time: Res<Time>, mut boat: Single<&mut Trans
     let target = place(&resort);
     let ahead = target.z - boat.translation.z;
     // The boat jumps back when a new season starts.
-    let part = if ahead.abs() > 20.0 {
-        1.0
+    if ahead.abs() > 20.0 {
+        boat.translation.z = target.z;
     } else {
-        1.0 - (-10.0 * time.delta_secs()).exp()
-    };
-    boat.translation.z += ahead * part;
+        let z = &mut boat.translation.z;
+        z.smooth_nudge(&target.z, 10.0, time.delta_secs());
+    }
     boat.translation.y = 0.06 * (time.elapsed_secs() * 1.7).sin();
     // The bow points to the island on the way in and to the sea on the way out.
     let turn = if ahead > 0.005 {
@@ -66,8 +66,7 @@ fn sail(resort: Res<CurrentResort>, time: Res<Time>, mut boat: Single<&mut Trans
         return;
     };
     let turn = Quat::from_rotation_y(turn);
-    let turn_part = 1.0 - (-2.0 * time.delta_secs()).exp();
-    boat.rotation = boat.rotation.slerp(turn, turn_part);
+    boat.rotation.smooth_nudge(&turn, 2.0, time.delta_secs());
 }
 
 /// Starts at the middle of the tile on the shore.

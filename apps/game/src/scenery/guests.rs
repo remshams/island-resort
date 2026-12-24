@@ -135,10 +135,9 @@ fn walk(
 
 /// Bungalows hide their guests. At a bar they stand around it, where everybody sees them.
 fn visible_place(resort: &Resort, guest: &Guest, seat: usize) -> Option<Vec3> {
-    if guest.visits().is_none() {
+    let Some(building) = guest.visits() else {
         return Some(floor(resort, guest.place()));
-    }
-    let building = resort.building_at(guest.place().tile())?;
+    };
     let offset = match building.kind {
         Kind::Bungalow => return None,
         // In front of the counter
@@ -202,29 +201,12 @@ fn guest(shirt: Color) -> Mesh {
         .build()
 }
 
-/// A diamond
+/// A diamond: a ball with so few corners that it has eight sides
 fn sign() -> Mesh {
-    let half = |height: f32| {
-        Cone {
-            radius: 0.36,
-            height,
-        }
-        .mesh()
-        .resolution(4)
-    };
-    Model::new()
-        .add(
-            half(0.45),
-            Color::WHITE,
-            Transform::from_xyz(0.0, 0.225, 0.0),
-        )
-        .add(
-            half(0.45),
-            Color::WHITE,
-            Transform::from_xyz(0.0, -0.225, 0.0)
-                .with_rotation(Quat::from_rotation_x(std::f32::consts::PI)),
-        )
-        .build()
+    let shape = Sphere::new(0.36).mesh().uv(4, 2);
+    let upright = Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+        .with_scale(Vec3::new(1.0, 1.0, 1.25));
+    Model::new().add(shape, Color::WHITE, upright).build()
 }
 
 #[cfg(test)]
@@ -275,8 +257,8 @@ mod tests {
             let guests = resort.guests();
             assert_eq!(all, guests.len());
             let sleeps = |guest: &&Guest| {
-                let mut buildings = resort.buildings().iter();
-                buildings.any(|it| Some(it.id) == guest.visits() && it.kind == Kind::Bungalow)
+                let building = guest.visits();
+                building.is_some_and(|building| building.kind == Kind::Bungalow)
             };
             assert_eq!(outside, all - guests.iter().filter(sleeps).count());
         };

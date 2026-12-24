@@ -1,7 +1,6 @@
 //! Models made of simple shapes, like toys
 use bevy::prelude::*;
 
-/// Adds a shape with one color to a model.
 pub struct Model(Option<Mesh>);
 
 impl Model {
@@ -9,6 +8,7 @@ impl Model {
         Self(None)
     }
 
+    /// Adds a shape with one color.
     pub fn add(mut self, shape: impl Into<Mesh>, color: Color, place: Transform) -> Self {
         let shape: Mesh = shape.into();
         let shape = shape

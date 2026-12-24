@@ -1,6 +1,6 @@
 //! A coin rises from a building whenever a guest pays
 use bevy::{light::NotShadowCaster, prelude::*};
-use simulation::{BuildingId, GuestId, Resort, Tile};
+use simulation::{Building, Guest, GuestId, Resort};
 
 use super::{
     foundation,
@@ -38,25 +38,20 @@ fn prepare(
 }
 
 /// Someone in a building
-#[derive(Clone, Copy, PartialEq)]
-struct Visit(GuestId, BuildingId, Tile);
+type Visit = (GuestId, Building);
 
 fn visits(resort: &Resort) -> Vec<Visit> {
-    let visit = |guest: &simulation::Guest| {
-        let building = guest.visits()?;
-        Some(Visit(guest.id(), building, guest.place().tile()))
-    };
+    let visit = |guest: &Guest| Some((guest.id(), guest.visits()?));
     resort.guests().iter().filter_map(visit).collect()
 }
 
-/// The places of the visits that ended with a payment. Demolishing ends visits without one.
-fn paid(before: &[Visit], resort: &Resort) -> Vec<Tile> {
+/// The buildings of the visits that ended with a payment. Demolishing ends visits without one.
+fn paid(before: &[Visit], resort: &Resort) -> Vec<Building> {
     let now = visits(resort);
-    let stands = |id| resort.buildings().iter().any(|building| building.id == id);
     before
         .iter()
-        .filter(|visit| !now.contains(visit) && stands(visit.1))
-        .map(|visit| visit.2)
+        .filter(|visit| !now.contains(visit) && resort.buildings().contains(&visit.1))
+        .map(|visit| visit.1)
         .collect()
 }
 
@@ -69,8 +64,8 @@ fn pay(
     if !resort.is_changed() {
         return;
     }
-    for tile in paid(&last, &resort) {
-        let roof = foundation(resort.island(), tile) + Vec3::Y * START;
+    for building in paid(&last, &resort) {
+        let roof = foundation(resort.island(), building.tile) + Vec3::Y * START;
         commands.spawn((
             PartOfResort,
             Coin(Timer::from_seconds(SECONDS, TimerMode::Once)),
@@ -116,7 +111,7 @@ mod tests {
             resort.step();
             let sum: i32 = paid(&before, &resort)
                 .into_iter()
-                .map(|tile| resort.building_at(tile).unwrap().kind.charge())
+                .map(|building| building.kind.charge())
                 .sum();
             assert_eq!(sum, resort.accounts().earned - earned);
         }
@@ -126,7 +121,7 @@ mod tests {
     fn demolishing_pays_nothing() {
         let mut resort = simulation::full_resort(7);
         let before = visits(&resort);
-        resort.demolish(before[0].1);
+        resort.demolish(before[0].1.id);
         assert!(paid(&before, &resort).is_empty());
     }
 }
