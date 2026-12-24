@@ -9,7 +9,7 @@ use bevy::{
 use simulation::Island;
 
 use super::surface;
-use crate::island::CurrentIsland;
+use crate::resort::CurrentResort;
 
 type GroundMaterial = ExtendedMaterial<StandardMaterial, GroundDetails>;
 
@@ -31,12 +31,12 @@ pub fn plugin(app: &mut App) {
 
 fn spawn(
     mut commands: Commands,
-    island: Res<CurrentIsland>,
+    resort: Res<CurrentResort>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<GroundMaterial>>,
 ) {
     commands.spawn((
-        Mesh3d(meshes.add(mesh(&island))),
+        Mesh3d(meshes.add(mesh(resort.island()))),
         MeshMaterial3d(materials.add(GroundMaterial {
             base: StandardMaterial {
                 perceptual_roughness: 0.95,
