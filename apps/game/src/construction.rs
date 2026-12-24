@@ -10,7 +10,7 @@ use bevy::{
 use simulation::{Island, Kind, Obstacle, Resort, Tile};
 
 use crate::{
-    camera::{IslandCamera, PictureNode},
+    camera::{self, IslandCamera, PictureNode},
     resort::{CurrentResort, Screen},
     widgets::money,
 };
@@ -73,14 +73,13 @@ pub fn plugin(app: &mut App) {
 }
 
 fn choose_with_keys(keys: Res<ButtonInput<KeyCode>>, mut tool: ResMut<Tool>) {
-    let chosen = [
-        (KeyCode::Digit1, Tool::Build(Kind::Bungalow)),
-        (KeyCode::Digit2, Tool::Build(Kind::SnackBar)),
-        (KeyCode::Digit3, Tool::Build(Kind::BeachBar)),
-        (KeyCode::KeyX, Tool::Demolish),
-    ]
-    .into_iter()
-    .find(|(key, _)| keys.just_pressed(*key));
+    // The buttons show the same numbers.
+    let digits = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3];
+    let chosen = digits
+        .into_iter()
+        .zip(Kind::ALL.map(Tool::Build))
+        .chain([(KeyCode::KeyX, Tool::Demolish)])
+        .find(|(key, _)| keys.just_pressed(*key));
     if let Some((_, chosen)) = chosen {
         *tool = tool.toggled(chosen);
     }
@@ -109,13 +108,10 @@ fn point(
         return;
     };
     pointer.position = location.position;
-    let (camera, place) = *camera;
-    pointer.tile = camera
-        .logical_viewport_size()
-        .filter(|_| picture.get())
-        // The picture can have fewer pixels than the window.
-        .map(|picture| location.position / window.size() * picture)
-        .and_then(|position| camera.viewport_to_world(place, position).ok())
+    pointer.tile = picture
+        .get()
+        .then_some(location.position)
+        .and_then(|mouse| camera::ray_below(mouse, window.size(), camera.0, camera.1))
         .and_then(|ray| tile_below(ray, resort.island()));
 }
 
@@ -204,7 +200,7 @@ fn planned(resort: &Resort, tool: Tool, tile: Tile) -> Option<Plan> {
         }
         Tool::Demolish => {
             let building = resort.building_at(tile)?;
-            let refund = money(Resort::refund(building.kind));
+            let refund = money(building.kind.refund());
             (building.tile, true, format!("Demolish, {refund} back"))
         }
     };
