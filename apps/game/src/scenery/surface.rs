@@ -35,7 +35,10 @@ pub fn assert_normals_point_to_the_front(mesh: &Mesh) {
     };
     let positions = vectors(Mesh::ATTRIBUTE_POSITION);
     let normals = vectors(Mesh::ATTRIBUTE_NORMAL);
-    let indices: Vec<usize> = mesh.indices().unwrap().iter().collect();
+    let indices: Vec<usize> = match mesh.indices() {
+        Some(indices) => indices.iter().collect(),
+        None => (0..positions.len()).collect(),
+    };
     for triangle in indices.as_chunks::<3>().0 {
         let [a, b, c] = triangle.map(|index| positions[index]);
         let front = (b - a).cross(c - a);

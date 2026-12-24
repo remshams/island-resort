@@ -6,12 +6,13 @@ use bevy::{
         keyboard::{Key, KeyboardInput},
         mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     },
+    picking::hover::Hovered,
     prelude::*,
     window::PrimaryWindow,
 };
 use simulation::Island;
 
-use crate::island::CurrentIsland;
+use crate::resort::{CurrentResort, Screen};
 
 const LOWEST_PITCH: f32 = 0.18;
 const HIGHEST_PITCH: f32 = 1.45;
@@ -24,6 +25,25 @@ const VISIBLE_HEIGHT: f32 = 0.83;
 #[derive(Component)]
 #[require(Camera3d)]
 pub struct IslandCamera;
+
+/// The part of the window that shows the picture of the camera. `Hovered` tells whether the mouse is on the
+/// island or on something in front of it.
+#[derive(Component)]
+#[require(Hovered)]
+pub struct PictureNode;
+
+/// The line of sight below the mouse. The picture can have fewer pixels than the window.
+pub fn ray_below(
+    mouse: Vec2,
+    window: Vec2,
+    camera: &Camera,
+    place: &GlobalTransform,
+) -> Option<Ray3d> {
+    let picture = camera.logical_viewport_size()?;
+    camera
+        .viewport_to_world(place, mouse / window * picture)
+        .ok()
+}
 
 /// Where the camera is and what it looks at. Angles are in radians.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,20 +109,30 @@ struct CameraViews {
 }
 
 pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, spawn).add_systems(
+        Update,
+        (
+            (steer_with_keys, steer_with_mouse).run_if(in_state(Screen::Playing)),
+            glide,
+        )
+            .chain(),
+    );
+}
+
+/// The first view shows the beach at the pier, where a resort begins.
+fn spawn(mut commands: Commands, resort: Res<CurrentResort>) {
+    let shore = resort.landing().middle();
     let view = View {
-        focus: Vec2::splat(Island::SIZE as f32 / 2.0),
-        turn: 0.5,
-        pitch: 0.5,
-        distance: 88.0,
+        focus: Vec2::new(shore.x, shore.z - 8.0),
+        turn: 0.45,
+        pitch: 0.6,
+        distance: 52.0,
     };
-    app.insert_resource(CameraViews {
+    commands.insert_resource(CameraViews {
         current: view,
         target: view,
-    })
-    .add_systems(Startup, |mut commands: Commands| {
-        commands.spawn(IslandCamera);
-    })
-    .add_systems(Update, (steer_with_keys, steer_with_mouse, glide).chain());
+    });
+    commands.spawn(IslandCamera);
 }
 
 fn steer_with_keys(
@@ -207,13 +237,13 @@ fn from_keys(keys: &ButtonInput<KeyCode>, seconds: f32) -> Movement {
 fn glide(
     mut views: ResMut<CameraViews>,
     time: Res<Time>,
-    island: Res<CurrentIsland>,
+    resort: Res<CurrentResort>,
     mut camera: Single<&mut Transform, With<IslandCamera>>,
 ) {
     // Independent of the frame rate
     let part = 1.0 - (-12.0 * time.delta_secs()).exp();
     views.current = views.current.toward(views.target, part);
-    **camera = views.current.transform(&island);
+    **camera = views.current.transform(resort.island());
 }
 
 #[cfg(test)]

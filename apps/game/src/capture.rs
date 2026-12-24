@@ -1,15 +1,15 @@
 //! Screenshots and measurements for developers. The game quits after either.
-use std::{fs, path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 use bevy::{
-    prelude::*,
-    render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
-    time::common_conditions::{once_after_real_delay, repeating_after_real_delay},
-    window::PrimaryWindow,
+    prelude::*, time::common_conditions::repeating_after_real_delay, window::PrimaryWindow,
     winit::WinitSettings,
 };
 
-use crate::graphics::Quality;
+use crate::{
+    graphics::Quality,
+    script::{self, Command},
+};
 
 /// Shaders are built while the first frames are drawn.
 const WARM_UP: Duration = Duration::from_secs(4);
@@ -19,6 +19,7 @@ const MEASURE: Duration = Duration::from_secs(10);
 pub enum Capture {
     Screenshot(PathBuf),
     Benchmark,
+    Script(Vec<Command>),
 }
 
 pub fn plugin(capture: Option<Capture>) -> impl Plugin {
@@ -30,34 +31,18 @@ pub fn plugin(capture: Option<Capture>) -> impl Plugin {
         match capture.clone() {
             None => {}
             Some(Capture::Screenshot(path)) => {
-                app.add_systems(
-                    Update,
-                    take_screenshot(path).run_if(once_after_real_delay(WARM_UP)),
-                );
+                app.add_plugins(script::plugin(vec![
+                    Command::Wait(WARM_UP),
+                    Command::Screenshot(path),
+                ]));
             }
             Some(Capture::Benchmark) => {
                 app.add_systems(Update, measure.run_if(repeating_after_real_delay(WARM_UP)));
             }
+            Some(Capture::Script(commands)) => {
+                app.add_plugins(script::plugin(commands));
+            }
         }
-    }
-}
-
-fn take_screenshot(path: PathBuf) -> impl Fn(Commands) {
-    move |mut commands| {
-        let path = path.clone();
-        commands.spawn(Screenshot::primary_window()).observe(
-            move |captured: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
-                let changed = || fs::metadata(&path).and_then(|file| file.modified()).ok();
-                let before = changed();
-                // It only logs when it fails.
-                save_to_disk(path.clone())(captured);
-                exit.write(if changed() == before {
-                    AppExit::error()
-                } else {
-                    AppExit::Success
-                });
-            },
-        );
     }
 }
 

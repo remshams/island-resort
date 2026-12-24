@@ -20,7 +20,10 @@ use bevy::{
 
 use wgpu_types::DeviceType;
 
-use crate::{camera::IslandCamera, scenery::Sun};
+use crate::{
+    camera::{IslandCamera, PictureNode},
+    scenery::Sun,
+};
 
 /// Low draws at most this many rows of pixels and enlarges the picture to the window.
 const MOST_ROWS_ON_LOW: f32 = 1080.0;
@@ -113,6 +116,7 @@ fn show_picture(
         IsDefaultUiCamera,
     ));
     commands.spawn((
+        PictureNode,
         ImageNode::new(picture.clone()),
         Node {
             position_type: PositionType::Absolute,

@@ -2,10 +2,13 @@
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
-use simulation::Palm;
+use simulation::{Building, Island, Palm, Tile};
 
 use super::surface;
-use crate::island::CurrentIsland;
+use crate::{
+    construction::{self, Preview},
+    resort::CurrentResort,
+};
 
 /// The height of the palm model. Palms are scaled to the height they have on the island.
 const MODEL_HEIGHT: f32 = 3.5;
@@ -16,12 +19,13 @@ const FRONDS: usize = 12;
 struct Standing(Quat);
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, spawn).add_systems(Update, sway);
+    app.add_systems(Startup, spawn)
+        .add_systems(Update, (sway, make_room.after(construction::Input)));
 }
 
 fn spawn(
     mut commands: Commands,
-    island: Res<CurrentIsland>,
+    resort: Res<CurrentResort>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -33,14 +37,14 @@ fn spawn(
         cull_mode: None,
         ..default()
     });
-    for palm in island.palms() {
+    for palm in resort.island().palms() {
         let standing = Quat::from_rotation_y(palm.turn * TAU);
         commands.spawn((
             Standing(standing),
             Mesh3d(mesh.clone()),
             MeshMaterial3d(material.clone()),
             Transform {
-                translation: root(&island, palm),
+                translation: root(resort.island(), palm),
                 rotation: standing,
                 scale: Vec3::splat(palm.height / MODEL_HEIGHT),
             },
@@ -49,8 +53,43 @@ fn spawn(
 }
 
 /// A bit below the ground, so that no gap shows on a slope
-fn root(island: &CurrentIsland, palm: &Palm) -> Vec3 {
+fn root(island: &Island, palm: &Palm) -> Vec3 {
     Vec3::new(palm.x, island.height(palm.x, palm.z) - 0.1, palm.z)
+}
+
+/// Hides the palms where a building stands or may stand soon. They are back when it is gone.
+fn make_room(
+    resort: Res<CurrentResort>,
+    preview: Res<Preview>,
+    mut last: Local<Vec<Tile>>,
+    palms: Query<(&Transform, &mut Visibility), With<Standing>>,
+) {
+    let planned = preview
+        .0
+        .iter()
+        .filter(|plan| plan.is_possible)
+        .map(|plan| plan.tile);
+    let buildings = resort.buildings().iter().map(|building| building.tile);
+    let tiles: Vec<_> = buildings.chain(planned).collect();
+    if *last == tiles {
+        return;
+    }
+    *last = tiles;
+    for (palm, mut visibility) in palms {
+        let is_covered = last.iter().any(|tile| is_covered(palm.translation, *tile));
+        visibility.set_if_neq(if is_covered {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+    }
+}
+
+fn is_covered(palm: Vec3, building: Tile) -> bool {
+    // Leaves must not grow through the roof.
+    const DISTANCE: f32 = Building::SIZE as f32 / 2.0 + 0.8;
+    let middle = building.middle();
+    (palm.x - middle.x).abs() < DISTANCE && (palm.z - middle.z).abs() < DISTANCE
 }
 
 fn sway(time: Res<Time>, mut palms: Query<(&Standing, &mut Transform)>) {
@@ -163,13 +202,71 @@ fn frond(builder: &mut Builder, number: usize) {
 
 #[cfg(test)]
 mod tests {
+    use simulation::{Kind, Place, Resort};
+
     use super::*;
+    use crate::construction::{Plan, Tool};
     use crate::scenery::surface::assert_normals_point_to_the_front;
     use proptest::prelude::*;
 
     #[test]
     fn the_light_falls_on_the_outside_of_palms() {
         assert_normals_point_to_the_front(&model());
+    }
+
+    #[test]
+    fn palms_make_room_for_buildings_and_come_back() {
+        let mut app = App::new();
+        app.insert_resource(CurrentResort(Resort::new(7)))
+            .init_resource::<Preview>()
+            .add_systems(Update, make_room);
+        let resort = app.world().resource::<CurrentResort>();
+        let (palm, tile) = resort
+            .island()
+            .palms()
+            .iter()
+            .map(|palm| {
+                (
+                    *palm,
+                    Place {
+                        x: palm.x,
+                        z: palm.z,
+                    }
+                    .tile(),
+                )
+            })
+            .find(|(_, tile)| resort.check(Kind::Bungalow, *tile).is_ok())
+            .unwrap();
+        let mut plant = |x| {
+            let transform = Transform::from_xyz(x, 1.0, palm.z);
+            app.world_mut()
+                .spawn((Standing(Quat::IDENTITY), transform, Visibility::default()))
+                .id()
+        };
+        let (palm, neighbor) = (plant(palm.x), plant(palm.x + 5.0));
+        let mut is_visible = |change: &dyn Fn(&mut Resort)| {
+            change(&mut app.world_mut().resource_mut::<CurrentResort>());
+            app.update();
+            [palm, neighbor]
+                .map(|it| *app.world().get::<Visibility>(it).unwrap() != Visibility::Hidden)
+        };
+        let build = |resort: &mut Resort| resort.build(Kind::Bungalow, tile).unwrap();
+        assert_eq!(is_visible(&build), [false, true]);
+        assert_eq!(
+            is_visible(&|resort| resort.demolish(resort.buildings()[0].id)),
+            [true, true]
+        );
+        for (is_possible, is_visible) in [(true, false), (false, true)] {
+            app.insert_resource(Preview(Some(Plan {
+                tool: Tool::Build(Kind::Bungalow),
+                tile,
+                is_possible,
+                label: String::new(),
+            })));
+            app.update();
+            let palm = app.world().get::<Visibility>(palm).unwrap();
+            assert_eq!(*palm != Visibility::Hidden, is_visible);
+        }
     }
 
     proptest! {

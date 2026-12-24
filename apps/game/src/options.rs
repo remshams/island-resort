@@ -1,12 +1,15 @@
 //! What the player or a developer can set on the command line
-use crate::{capture::Capture, graphics::Quality};
+use crate::{capture::Capture, graphics::Quality, script};
 
 pub const USAGE: &str = "Usage: island-resort [options]
   --graphics low|high   graphics quality, otherwise chosen for this computer
   --seed NUMBER         which island to show
   --size WIDTHxHEIGHT   window size, twice as many pixels on a Retina display
   --screenshot FILE     save what the window shows as PNG and quit
-  --benchmark           measure the frame rate for ten seconds and quit";
+  --benchmark           measure the frame rate of a full resort for ten seconds and quit
+  --full-resort         start in a season with many guests, which is won after one or two minutes
+  --script COMMANDS     play without a person and quit, for example
+                        \"wait 3; key enter; key 1; move 640 400; click; report\"";
 
 #[derive(Debug, PartialEq)]
 pub struct Options {
@@ -14,6 +17,7 @@ pub struct Options {
     pub seed: u64,
     pub size: (u32, u32),
     pub capture: Option<Capture>,
+    pub full_resort: bool,
 }
 
 impl Default for Options {
@@ -23,6 +27,7 @@ impl Default for Options {
             seed: 7,
             size: (1280, 800),
             capture: None,
+            full_resort: false,
         }
     }
 }
@@ -41,7 +46,14 @@ impl Options {
                 "--seed" => options.seed = number(&value()?)?,
                 "--size" => options.size = size(&value()?)?,
                 "--screenshot" => options.set_capture(Capture::Screenshot(value()?.into()))?,
-                "--benchmark" => options.set_capture(Capture::Benchmark)?,
+                "--benchmark" => {
+                    options.set_capture(Capture::Benchmark)?;
+                    options.full_resort = true;
+                }
+                "--full-resort" => options.full_resort = true,
+                "--script" => {
+                    options.set_capture(Capture::Script(script::parse(&value()?)?))?;
+                }
                 _ => return Err(format!("unknown option {name}")),
             }
         }
@@ -51,7 +63,7 @@ impl Options {
     fn set_capture(&mut self, capture: Capture) -> Result<(), String> {
         match self.capture.replace(capture) {
             None => Ok(()),
-            Some(_) => Err("use --screenshot or --benchmark, and only once".into()),
+            Some(_) => Err("use only one of --screenshot, --benchmark and --script".into()),
         }
     }
 }
@@ -101,12 +113,16 @@ mod tests {
                 seed: 42,
                 size: (800, 600),
                 capture: Some(Capture::Screenshot("a.png".into())),
+                full_resort: false,
             })
         );
-        assert_eq!(
-            parse("--benchmark").unwrap().capture,
-            Some(Capture::Benchmark)
-        );
+        let benchmark = parse("--benchmark").unwrap();
+        assert_eq!(benchmark.capture, Some(Capture::Benchmark));
+        assert!(benchmark.full_resort);
+        assert!(parse("--full-resort").unwrap().full_resort);
+        let script = Options::parse(["--script".into(), "click".into()].into_iter());
+        let commands = script::parse("click").unwrap();
+        assert_eq!(script.unwrap().capture, Some(Capture::Script(commands)));
         assert_eq!(
             parse("--graphics high").unwrap().quality,
             Some(Quality::High)
@@ -125,7 +141,7 @@ mod tests {
             ("--fast", "unknown option --fast"),
             (
                 "--benchmark --screenshot a.png",
-                "use --screenshot or --benchmark, and only once",
+                "use only one of --screenshot, --benchmark and --script",
             ),
         ] {
             assert_eq!(parse(text), Err(problem.into()));

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc fa2d0dd0554b12cfd551c801ff6d058c3722a5a5cc7abeef9f52354ced4154dc # shrinks to seed = 10, actions = [Build(Bungalow, 7, 5), Wait(484), Build(Bungalow, 8, 10), Build(SnackBar, 5, 25), Wait(77), Build(Bungalow, 0, 0), Wait(432), Demolish(Index(12297829382473034411)), Wait(94), Wait(500), Wait(115), Build(Bungalow, 0, 15), Wait(4)]
