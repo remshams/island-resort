@@ -2,7 +2,7 @@
 //!
 //! The commands become the same messages as a real mouse and keyboard send, so everything
 //! after them is the real game.
-use std::{path::PathBuf, time::Duration};
+use std::{fs, path::PathBuf, time::Duration};
 
 use bevy::{
     input::{
@@ -11,7 +11,7 @@ use bevy::{
         mouse::MouseButtonInput,
     },
     prelude::*,
-    render::view::screenshot::{Screenshot, save_to_disk},
+    render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     window::{CursorMoved, PrimaryWindow, WindowEvent},
 };
 
@@ -29,7 +29,7 @@ pub enum Command {
     Report,
 }
 
-/// Reads commands such as "wait 2; key Enter; move 640 400; click; report".
+/// Reads commands such as "wait 2; key enter; move 640 400; click; report".
 pub fn parse(text: &str) -> Result<Vec<Command>, String> {
     let lines = text.split([';', '\n']).map(str::trim);
     let commands: Result<Vec<_>, _> = lines
@@ -138,7 +138,7 @@ impl Hands<'_, '_> {
             Command::Screenshot(path) => {
                 self.commands
                     .spawn(Screenshot::primary_window())
-                    .observe(save_to_disk(path));
+                    .observe(save(path));
             }
             Command::Report => println!(
                 "{:?}: {} buildings, {} guests, ${}",
@@ -175,6 +175,19 @@ impl Hands<'_, '_> {
     /// Whether all screenshots are saved
     fn is_done(&self) -> bool {
         self.screenshots.is_empty()
+    }
+}
+
+/// Saves a screenshot. The game quits with an error when that fails.
+fn save(path: PathBuf) -> impl FnMut(On<ScreenshotCaptured>, MessageWriter<AppExit>) {
+    move |captured, mut exit| {
+        let changed = || fs::metadata(&path).and_then(|file| file.modified()).ok();
+        let before = changed();
+        // It only logs when it fails.
+        save_to_disk(path.clone())(captured);
+        if changed() == before {
+            exit.write(AppExit::error());
+        }
     }
 }
 
