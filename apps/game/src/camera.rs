@@ -221,6 +221,10 @@ mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     use super::*;
+    use bevy::input::{
+        mouse::{MouseButtonInput, MouseMotion, MouseWheel},
+        touch::TouchPhase,
+    };
     use proptest::prelude::*;
 
     const VIEW: View = View {
@@ -272,6 +276,24 @@ mod tests {
         assert_eq!(press(KeyCode::KeyX), Movement::default());
     }
 
+    /// Reads the input as the game does, but opens no window.
+    fn app() -> App {
+        let view = View {
+            distance: 88.0,
+            ..VIEW
+        };
+        let mut app = App::new();
+        app.add_plugins(bevy::input::InputPlugin)
+            .init_resource::<Time>()
+            .insert_resource(CameraViews {
+                current: view,
+                target: view,
+            })
+            .add_systems(Update, (steer_with_keys, steer_with_mouse).chain());
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app
+    }
+
     fn type_key(letter: &str, state: ButtonState) -> KeyboardInput {
         KeyboardInput {
             key_code: KeyCode::BracketRight,
@@ -296,18 +318,7 @@ mod tests {
 
     #[test]
     fn zoom_lasts_until_the_key_is_let_go() {
-        let view = View {
-            distance: 88.0,
-            ..VIEW
-        };
-        let mut app = App::new();
-        app.add_plugins(bevy::input::InputPlugin)
-            .init_resource::<Time>()
-            .insert_resource(CameraViews {
-                current: view,
-                target: view,
-            })
-            .add_systems(Update, steer_with_keys);
+        let mut app = app();
         let mut distance_after = |input: Option<KeyboardInput>| {
             if let Some(input) = input {
                 app.world_mut().write_message(input);
@@ -327,6 +338,80 @@ mod tests {
         assert!(held < pressed);
         assert_eq!(released, held);
         assert_eq!(distance_after(None), held);
+    }
+
+    /// Where the camera goes after one frame with this input
+    fn after(input: impl FnOnce(&mut World)) -> View {
+        let mut app = app();
+        input(app.world_mut());
+        app.update();
+        app.world().resource::<CameraViews>().target
+    }
+
+    /// Moves the mouse to the right and down.
+    fn after_dragging_with(buttons: &[MouseButton]) -> View {
+        after(|world| {
+            world.write_message_batch(buttons.iter().map(|button| MouseButtonInput {
+                button: *button,
+                state: ButtonState::Pressed,
+                window: Entity::PLACEHOLDER,
+            }));
+            let delta = Vec2::new(20.0, 10.0);
+            world.write_message(MouseMotion { delta });
+        })
+    }
+
+    #[test]
+    fn the_right_button_turns_and_tilts() {
+        let start = after(|_| {});
+        let turned = after_dragging_with(&[MouseButton::Right]);
+        assert!(turned.turn < start.turn);
+        assert!(turned.pitch > start.pitch);
+        assert_eq!(turned.focus, start.focus);
+        // It wins over the other buttons.
+        assert_eq!(
+            after_dragging_with(&[MouseButton::Left, MouseButton::Right]),
+            turned
+        );
+    }
+
+    #[test]
+    fn the_other_buttons_drag_the_ground() {
+        let start = after(|_| {});
+        for button in [MouseButton::Left, MouseButton::Middle] {
+            let dragged = after_dragging_with(&[button]);
+            assert!(dragged.focus.x < start.focus.x);
+            assert!(dragged.focus.y < start.focus.y);
+            assert_eq!((dragged.turn, dragged.pitch), (start.turn, start.pitch));
+        }
+        assert_eq!(after_dragging_with(&[]), start);
+    }
+
+    #[test]
+    fn scrolling_and_pinching_zoom() {
+        let scroll = |unit, y| {
+            let wheel = MouseWheel {
+                unit,
+                x: 0.0,
+                y,
+                window: Entity::PLACEHOLDER,
+                phase: TouchPhase::Moved,
+            };
+            after(|world| {
+                world.write_message(wheel);
+            })
+            .distance
+        };
+        let start = after(|_| {}).distance;
+        let line = scroll(MouseScrollUnit::Line, 1.0);
+        // A trackpad scrolls by pixels, and a pixel is much less than a line.
+        let pixel = scroll(MouseScrollUnit::Pixel, 1.0);
+        assert!(line < pixel && pixel < start);
+        assert!(scroll(MouseScrollUnit::Line, -1.0) > start);
+        let pinched = after(|world| {
+            world.write_message(PinchGesture(0.1));
+        });
+        assert!(pinched.distance < start);
     }
 
     #[test]
