@@ -74,10 +74,12 @@ fn start_over(
     mut commands: Commands,
     mut resort: ResMut<CurrentResort>,
     mut speed: ResMut<Speed>,
+    mut screen: ResMut<NextState<Screen>>,
     parts: Query<Entity, With<PartOfResort>>,
 ) {
     resort.0 = Resort::new(resort.seed());
     *speed = Speed::Normal;
+    screen.set(Screen::Playing);
     for part in parts {
         commands.entity(part).despawn();
     }

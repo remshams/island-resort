@@ -33,10 +33,7 @@ fn choose(
 ) {
     match choices.get(click.entity) {
         Ok(Choice::Play) => screen.set(Screen::Playing),
-        Ok(Choice::StartOver) => {
-            commands.trigger(StartOver);
-            screen.set(Screen::Playing);
-        }
+        Ok(Choice::StartOver) => commands.trigger(StartOver),
         Ok(Choice::Quit) => {
             exit.write(AppExit::Success);
         }
@@ -52,25 +49,16 @@ fn open_or_close(
     mut tool: ResMut<Tool>,
     mut commands: Commands,
 ) {
-    let next_screen = if keys.just_pressed(KeyCode::Escape) {
-        match screen.get() {
-            Screen::Playing if *tool != Tool::None => {
-                *tool = Tool::None;
-                return;
-            }
-            Screen::Playing => Screen::Paused,
-            Screen::Paused => Screen::Playing,
-            Screen::Start | Screen::Ended => return,
-        }
-    } else if keys.just_pressed(KeyCode::Enter) && *screen.get() != Screen::Playing {
-        if *screen.get() == Screen::Ended {
-            commands.trigger(StartOver);
-        }
-        Screen::Playing
-    } else {
-        return;
-    };
-    next.set(next_screen);
+    let escape = keys.just_pressed(KeyCode::Escape);
+    let enter = keys.just_pressed(KeyCode::Enter);
+    match screen.get() {
+        Screen::Playing if escape && *tool != Tool::None => *tool = Tool::None,
+        Screen::Playing if escape => next.set(Screen::Paused),
+        Screen::Paused if escape || enter => next.set(Screen::Playing),
+        Screen::Start if enter => next.set(Screen::Playing),
+        Screen::Ended if enter => commands.trigger(StartOver),
+        _ => {}
+    }
 }
 
 fn show_start(mut commands: Commands) {
