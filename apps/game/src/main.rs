@@ -1,11 +1,15 @@
-//! Shows the island and lets the player look around.
+//! Shows the resort and passes on what the player does.
 mod camera;
 mod capture;
+mod construction;
 mod graphics;
 mod hud;
-mod island;
+mod menu;
 mod options;
+mod resort;
 mod scenery;
+mod script;
+mod widgets;
 
 use bevy::{prelude::*, window::PresentMode};
 
@@ -43,11 +47,14 @@ fn main() -> AppExit {
             ..default()
         }))
         .add_plugins((
-            island::plugin(options.seed),
+            resort::plugin(options.seed, options.full_resort),
             scenery::plugin,
             camera::plugin,
             graphics::plugin(options.quality),
+            construction::plugin,
+            widgets::plugin,
             hud::plugin,
+            menu::plugin,
             capture::plugin(options.capture),
         ))
         .run()
