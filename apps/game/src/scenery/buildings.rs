@@ -7,7 +7,7 @@ use super::{
     model::{Model, glow, material},
 };
 use crate::{
-    construction::{Preview, Tool},
+    construction::{self, Preview, Tool},
     resort::{CurrentResort, PartOfResort},
     widgets::{self, BAD, GOOD},
 };
@@ -35,10 +35,7 @@ enum PreviewPart {
 pub fn plugin(app: &mut App) {
     app.add_systems(Startup, prepare).add_systems(
         Update,
-        (
-            show_buildings,
-            show_preview.after(crate::construction::Input),
-        ),
+        (show_buildings, show_preview).after(construction::Input),
     );
 }
 

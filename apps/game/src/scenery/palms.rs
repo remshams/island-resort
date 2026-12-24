@@ -5,7 +5,10 @@ use bevy::prelude::*;
 use simulation::{Building, Island, Palm, Tile};
 
 use super::surface;
-use crate::{construction::Preview, resort::CurrentResort};
+use crate::{
+    construction::{self, Preview},
+    resort::CurrentResort,
+};
 
 /// The height of the palm model. Palms are scaled to the height they have on the island.
 const MODEL_HEIGHT: f32 = 3.5;
@@ -17,7 +20,7 @@ struct Standing(Quat);
 
 pub fn plugin(app: &mut App) {
     app.add_systems(Startup, spawn)
-        .add_systems(Update, (sway, make_room));
+        .add_systems(Update, (sway, make_room.after(construction::Input)));
 }
 
 fn spawn(
