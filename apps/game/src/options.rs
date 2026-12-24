@@ -4,8 +4,10 @@ use crate::{capture::Capture, graphics::Quality};
 pub const USAGE: &str = "Usage: island-resort [options]
   --graphics low|high   graphics quality, otherwise chosen for this computer
   --seed NUMBER         which island to show
-  --size WIDTHxHEIGHT   window size, twice as many pixels on a Retina display
+  --size WIDTHxHEIGHT   window size, twice as many pixels on a Retina display,
+                        but exactly this many with --benchmark
   --screenshot FILE     save what the window shows as PNG and quit
+  --switch-graphics     press G four seconds after the start
   --benchmark           measure the frame rate for ten seconds and quit";
 
 #[derive(Debug, PartialEq)]
@@ -14,6 +16,7 @@ pub struct Options {
     pub seed: u64,
     pub size: (u32, u32),
     pub capture: Option<Capture>,
+    pub switch_graphics: bool,
 }
 
 impl Default for Options {
@@ -23,6 +26,7 @@ impl Default for Options {
             seed: 7,
             size: (1280, 800),
             capture: None,
+            switch_graphics: false,
         }
     }
 }
@@ -41,6 +45,7 @@ impl Options {
                 "--seed" => options.seed = number(&value()?)?,
                 "--size" => options.size = size(&value()?)?,
                 "--screenshot" => options.set_capture(Capture::Screenshot(value()?.into()))?,
+                "--switch-graphics" => options.switch_graphics = true,
                 "--benchmark" => options.set_capture(Capture::Benchmark)?,
                 _ => return Err(format!("unknown option {name}")),
             }
@@ -95,12 +100,13 @@ mod tests {
     #[test]
     fn every_option_is_read() {
         assert_eq!(
-            parse("--graphics low --seed 42 --size 800x600 --screenshot a.png"),
+            parse("--graphics low --seed 42 --size 800x600 --screenshot a.png --switch-graphics"),
             Ok(Options {
                 quality: Some(Quality::Low),
                 seed: 42,
                 size: (800, 600),
                 capture: Some(Capture::Screenshot("a.png".into())),
+                switch_graphics: true,
             })
         );
         assert_eq!(

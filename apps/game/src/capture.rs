@@ -1,7 +1,9 @@
-//! Screenshots and measurements for developers. The game quits after either.
+//! Screenshots, measurements and a pressed key for developers. The game quits after a screenshot
+//! or measurement.
 use std::{fs, path::PathBuf, time::Duration};
 
 use bevy::{
+    input::InputSystems,
     prelude::*,
     render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     time::common_conditions::{once_after_real_delay, repeating_after_real_delay},
@@ -11,7 +13,7 @@ use bevy::{
 
 use crate::graphics::Quality;
 
-/// Shaders are built while the first frames are drawn.
+/// Shaders are built while the first frames are drawn, and again after switching the graphics.
 const WARM_UP: Duration = Duration::from_secs(4);
 const MEASURE: Duration = Duration::from_secs(10);
 
@@ -21,8 +23,16 @@ pub enum Capture {
     Benchmark,
 }
 
-pub fn plugin(capture: Option<Capture>) -> impl Plugin {
+pub fn plugin(capture: Option<Capture>, switch_graphics: bool) -> impl Plugin {
     move |app: &mut App| {
+        if switch_graphics {
+            app.add_systems(
+                PreUpdate,
+                (|mut keys: ResMut<ButtonInput<KeyCode>>| keys.press(KeyCode::KeyG))
+                    .after(InputSystems)
+                    .run_if(once_after_real_delay(WARM_UP)),
+            );
+        }
         // Otherwise the game slows down while another window has the focus.
         if capture.is_some() {
             app.insert_resource(WinitSettings::continuous());
@@ -32,7 +42,7 @@ pub fn plugin(capture: Option<Capture>) -> impl Plugin {
             Some(Capture::Screenshot(path)) => {
                 app.add_systems(
                     Update,
-                    take_screenshot(path).run_if(once_after_real_delay(WARM_UP)),
+                    take_screenshot(path).run_if(once_after_real_delay(WARM_UP * 2)),
                 );
             }
             Some(Capture::Benchmark) => {
@@ -71,6 +81,7 @@ fn measure(
     frames.push(time.delta());
     if time.elapsed() >= WARM_UP + MEASURE {
         let (average, slowest) = rates(&mut frames);
+        // scripts/speed.sh reads this line.
         println!(
             "{:?} graphics, window of {}x{} pixels: {average:.0} fps on average, {slowest:.0} fps in the slowest 1% of frames",
             *quality,
