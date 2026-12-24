@@ -1,0 +1,6 @@
+#!/bin/sh
+# Rejects a push when a check fails for the files in this checkout.
+root=$(git rev-parse --show-toplevel) || exit 1
+# Git sets variables such as GIT_DIR here, which would confuse the checks.
+unset $(git rev-parse --local-env-vars)
+"$root/scripts/check.sh"
