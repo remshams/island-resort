@@ -23,7 +23,7 @@ enum Number {
     Money,
     HappyGuests,
     Day,
-    Guests,
+    Beds,
     Upkeep,
 }
 
@@ -109,7 +109,7 @@ fn spawn(mut commands: Commands) {
                 (Number::Money, "Money"),
                 (Number::HappyGuests, "Went home happy"),
                 (Number::Day, "Day"),
-                (Number::Guests, "Beds in use"),
+                (Number::Beds, "Beds in use"),
                 (Number::Upkeep, "Upkeep each day"),
             ] {
                 top.spawn(panel(Node {
@@ -173,14 +173,14 @@ fn spawn(mut commands: Commands) {
                     bottom,
                     Tool::Build(kind),
                     widgets::color(kind),
-                    [&title, &costs, offer(kind)],
+                    [&title, &costs, &offer(kind)],
                 );
             }
             tool_button(
                 bottom,
                 Tool::Demolish,
                 BAD,
-                ["X Demolish", "Half of the price back", "Click a building"],
+                ["X Demolish", "Part of the price back", "Click a building"],
             );
         });
     commands.spawn((
@@ -217,11 +217,12 @@ fn tool_button(parent: &mut ChildSpawnerCommands, tool: Tool, color: Color, line
     ));
 }
 
-fn offer(kind: Kind) -> &'static str {
+fn offer(kind: Kind) -> String {
+    let count = kind.capacity();
     match kind {
-        Kind::Bungalow => "Beds for 4 guests",
-        Kind::SnackBar => "Food for 4 at a time",
-        Kind::BeachBar => "Fun for 6 at a time",
+        Kind::Bungalow => format!("Beds for {count} guests"),
+        Kind::SnackBar => format!("Food for {count} at a time"),
+        Kind::BeachBar => format!("Fun for {count} at a time"),
     }
 }
 
@@ -248,14 +249,9 @@ fn value(number: Number, resort: &Resort) -> String {
         Number::Money => format!("{} / {}", money(resort.money()), money(MONEY_GOAL)),
         Number::HappyGuests => format!("{} / {HAPPY_GUESTS_GOAL}", resort.happy_guests()),
         Number::Day => format!("{} of {SEASON_DAYS}", resort.day()),
-        Number::Guests => format!("{} of {}", resort.guests().len(), beds(resort)),
+        Number::Beds => format!("{} of {}", resort.beds_in_use(), resort.beds()),
         Number::Upkeep => money(resort.upkeep()),
     }
-}
-
-fn beds(resort: &Resort) -> usize {
-    let is_bungalow = |building: &&simulation::Building| building.kind == Kind::Bungalow;
-    resort.buildings().iter().filter(is_bungalow).count() * Kind::Bungalow.capacity()
 }
 
 /// How full the bar below a number is, from 0 to 1
@@ -264,7 +260,7 @@ fn progress(number: Number, resort: &Resort) -> f32 {
         Number::Money => (resort.money().max(0) as f32, MONEY_GOAL as f32),
         Number::HappyGuests => (resort.happy_guests() as f32, HAPPY_GUESTS_GOAL as f32),
         Number::Day => (resort.season_progress(), 1.0),
-        Number::Guests => (resort.guests().len() as f32, beds(resort).max(1) as f32),
+        Number::Beds => (resort.beds_in_use() as f32, resort.beds().max(1) as f32),
         Number::Upkeep => (resort.upkeep() as f32, resort.money().max(1) as f32),
     };
     (part / whole).min(1.0)
@@ -456,12 +452,12 @@ mod tests {
         assert_eq!(value(Number::Money, &resort), "$2,500 / $10,000");
         assert_eq!(progress(Number::Money, &resort), 0.25);
         assert_eq!(value(Number::HappyGuests, &resort), "0 / 60");
-        assert_eq!(value(Number::Guests, &resort), "0 of 0");
-        assert_eq!(progress(Number::Guests, &resort), 0.0);
+        assert_eq!(value(Number::Beds, &resort), "0 of 0");
+        assert_eq!(progress(Number::Beds, &resort), 0.0);
         build(&mut resort, Kind::Bungalow);
         (0..DAY).for_each(|_| resort.step());
-        assert_eq!(value(Number::Guests, &resort), "4 of 4");
-        assert_eq!(progress(Number::Guests, &resort), 1.0);
+        assert_eq!(value(Number::Beds, &resort), "4 of 4");
+        assert_eq!(progress(Number::Beds, &resort), 1.0);
         assert_eq!(value(Number::Day, &resort), "2 of 12");
     }
 
