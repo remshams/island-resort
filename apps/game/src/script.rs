@@ -22,9 +22,8 @@ pub enum Command {
     Wait(Duration),
     /// To a place in the window
     Move(Vec2),
-    Press,
-    Release,
-    Key(KeyCode),
+    Button(ButtonState),
+    Key(KeyCode, ButtonState),
     Screenshot(PathBuf),
     /// Prints the state of the resort.
     Report,
@@ -41,16 +40,24 @@ pub fn parse(text: &str) -> Result<Vec<Command>, String> {
 }
 
 fn commands(line: &str) -> Option<Vec<Command>> {
+    use ButtonState::{Pressed, Released};
     let words: Vec<_> = line.split_whitespace().collect();
     let command = match words[..] {
         ["wait", seconds] => {
             Command::Wait(Duration::try_from_secs_f32(seconds.parse().ok()?).ok()?)
         }
         ["move", x, y] => Command::Move(Vec2::new(x.parse().ok()?, y.parse().ok()?)),
-        ["press"] => Command::Press,
-        ["release"] => Command::Release,
-        ["click"] => return Some(vec![Command::Press, Command::Release]),
-        ["key", name] => Command::Key(key(name)?),
+        ["press"] => Command::Button(Pressed),
+        ["release"] => Command::Button(Released),
+        ["click"] => return Some([Pressed, Released].map(Command::Button).into()),
+        ["key", name] => {
+            let key = key(name)?;
+            return Some(
+                [Pressed, Released]
+                    .map(|state| Command::Key(key, state))
+                    .into(),
+            );
+        }
         ["screenshot", file] => Command::Screenshot(file.into()),
         ["report"] => Command::Report,
         _ => return None,
@@ -85,21 +92,12 @@ pub fn plugin(commands: Vec<Command>) -> impl Plugin {
 fn play(commands: Vec<Command>) -> impl FnMut(Hands, Res<Time<Real>>, MessageWriter<AppExit>) {
     let mut commands = commands.into_iter();
     let mut resume_at = Duration::ZERO;
-    let mut held_key = None;
     move |mut hands, time, mut exit| {
-        if let Some(key) = held_key.take() {
-            hands.key(key, ButtonState::Released);
-            return;
-        }
         if time.elapsed() < resume_at {
             return;
         }
         match commands.next() {
             Some(Command::Wait(duration)) => resume_at = time.elapsed() + duration,
-            Some(Command::Key(key)) => {
-                hands.key(key, ButtonState::Pressed);
-                held_key = Some(key);
-            }
             Some(command) => hands.follow(command),
             None if hands.is_done() => {
                 exit.write(AppExit::Success);
@@ -135,8 +133,8 @@ impl Hands<'_, '_> {
                     .into(),
                 );
             }
-            Command::Press => self.button(ButtonState::Pressed),
-            Command::Release => self.button(ButtonState::Released),
+            Command::Button(state) => self.button(state),
+            Command::Key(key, state) => self.key(key, state),
             Command::Screenshot(path) => {
                 self.commands
                     .spawn(Screenshot::primary_window())
@@ -149,7 +147,7 @@ impl Hands<'_, '_> {
                 self.resort.guests().len(),
                 self.resort.money(),
             ),
-            Command::Wait(_) | Command::Key(_) => {}
+            Command::Wait(_) => {}
         }
     }
 
@@ -192,9 +190,10 @@ mod tests {
             Ok(vec![
                 Command::Wait(Duration::from_millis(1500)),
                 Command::Move(Vec2::new(640.0, 400.0)),
-                Command::Press,
-                Command::Release,
-                Command::Key(KeyCode::Enter),
+                Command::Button(ButtonState::Pressed),
+                Command::Button(ButtonState::Released),
+                Command::Key(KeyCode::Enter, ButtonState::Pressed),
+                Command::Key(KeyCode::Enter, ButtonState::Released),
                 Command::Screenshot("a.png".into()),
                 Command::Report,
             ])
