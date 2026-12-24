@@ -25,8 +25,8 @@ pub fn grid(columns: usize, rows: usize) -> Vec<u32> {
         .collect()
 }
 
-/// Graphics cards turn the light around on triangles whose back is visible, so the front must be
-/// on the side of the normals.
+/// Bevy hides the back of a triangle, or turns the light around when the material shows both
+/// sides, so the front must be on the side of the normals.
 #[cfg(test)]
 pub fn assert_normals_point_to_the_front(mesh: &Mesh) {
     let vectors = |attribute| {
