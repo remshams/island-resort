@@ -53,7 +53,7 @@ title: Modules of the game
 flowchart TD
     main["main<br>apps/game/src/main.rs<br>Opens the window, joins the plugins"]:::module
     options["options<br>apps/game/src/options.rs<br>Reads the command line"]:::module
-    capture["capture<br>apps/game/src/capture.rs<br>Screenshots and frame rate measurements"]:::module
+    capture["capture<br>apps/game/src/capture.rs<br>Screenshots, frame rate measurements and a pressed key"]:::module
     hud["hud<br>apps/game/src/hud.rs<br>Frame rate and help text"]:::module
     graphics["graphics<br>apps/game/src/graphics.rs<br>Applies Low or High quality"]:::module
     camera["camera<br>apps/game/src/camera.rs<br>Turns input into a view of the island"]:::module
@@ -141,19 +141,30 @@ mesh and one material, so the graphics card draws them together.
 
 ## Tests and quality gates
 
-`scripts/check.sh` runs formatting, clippy, unused dependencies and the tests, and the
-`pre-push` hook runs it before each push. There is no CI yet.
+The tests form a pyramid with three layers, from fast to slow:
 
-- Property tests in `simulation` check rules for random seeds, such as "the sea
-  surrounds every island".
-- Unit and property tests in `apps/game` cover each module except `hud`, `island` and
-  the sky without a window. One rule holds for every mesh: its triangles face the side
-  of their normals, because Bevy otherwise hides them or turns the light around.
-- `cargo test -- --ignored` starts the real game with both qualities and checks that it
-  saves a picture and quits.
+1. Unit and property tests in `simulation` check the rules for random seeds, such as "the
+   sea surrounds every island". One test pins the exact heights and palms of an island,
+   so that no change alters existing islands by accident.
+2. Unit and property tests in `apps/game` cover each module except `hud`, `island` and
+   the sky without a window. One rule holds for every mesh: its triangles face the side
+   of their normals, because Bevy otherwise hides them or turns the light around.
+3. End-to-end tests start the real game. It must save a picture with both qualities, and
+   after a switch between them the picture must look like one from a fresh start.
 
-Nothing checks the look or the frame rate. `--screenshot` and `--benchmark` help a
-person or an agent to do it.
+| When | What runs | Fails when |
+| --- | --- | --- |
+| Each push, in the `pre-push` hook | `scripts/check.sh`: formatting, clippy, unused dependencies, layers 1 and 2 | One of them finds a problem |
+| | For `simulation` only: CRAP scores | A function scores above 6, so it is complex and has few tests |
+| | For `simulation` only: mutation tests of the changed lines | No test notices a small change to the code |
+| Before a pull request that changes what the game shows | `cargo test -- --ignored`: layer 3 | The real game does not start or shows a wrong picture |
+| | `scripts/speed.sh compare` | Frames take more than 10% longer than before the change |
+| Each night on `main` | Layer 3 and `scripts/speed.sh limit` on two computers | The real game shows a wrong picture or is slower than a fixed limit |
+
+There is no CI. Agents on two computers run the nightly checks and open a GitHub issue
+when one fails. `apps/game` has no CRAP limit and no mutation tests, because most of its
+functions only connect things to Bevy. Whether the game looks good is still for a person
+or an agent to judge, with `--screenshot`.
 
 ## Decisions
 
