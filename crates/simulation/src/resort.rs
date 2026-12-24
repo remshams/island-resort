@@ -143,6 +143,11 @@ impl Resort {
         (self.step / DAY + 1).min(SEASON_DAYS)
     }
 
+    /// How much of the season is over, from 0 to 1
+    pub fn season_progress(&self) -> f32 {
+        self.step as f32 / (SEASON_DAYS * DAY) as f32
+    }
+
     /// The tile on the shore where the pier starts
     pub fn landing(&self) -> Tile {
         self.ways.landing()
@@ -764,9 +769,11 @@ mod tests {
         pass(&mut resort, SEASON_DAYS * DAY - 1);
         assert_eq!(resort.outcome(), None);
         assert_eq!(resort.day(), SEASON_DAYS);
+        assert!(resort.season_progress() < 1.0);
         resort.step();
         assert_eq!(resort.outcome(), Some(Outcome::SeasonOver));
         assert_eq!(resort.day(), SEASON_DAYS);
+        assert_eq!(resort.season_progress(), 1.0);
     }
 
     #[test]
