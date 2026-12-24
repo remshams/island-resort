@@ -1,0 +1,7 @@
+# These changes make no difference, so no test can notice them.
+exclude_re = [
+    # The two halves share no bits.
+    'replace \| with \^ in hash',
+    # No random number is exactly as big as the chance.
+    'replace < with <= in Island::palm',
+]
