@@ -6,7 +6,7 @@ use bevy::{
 };
 use std::time::Duration;
 
-use crate::graphics::Quality;
+use crate::graphics::{Quality, Sharpness};
 
 const HELP: &str = "Move: WASD or drag    Turn and tilt: Q, E, R, F or right drag    Zoom: wheel or pinch    Graphics: G";
 
@@ -48,6 +48,7 @@ fn spawn(mut commands: Commands) {
 fn update(
     mut text: Single<&mut Text, With<Status>>,
     quality: Res<Quality>,
+    sharpness: Res<Sharpness>,
     diagnostics: Res<DiagnosticsStore>,
 ) {
     let rate = diagnostics
@@ -55,4 +56,7 @@ fn update(
         .and_then(|fps| fps.smoothed())
         .unwrap_or_default();
     text.0 = format!("{rate:.0} fps    {:?} graphics", *quality);
+    if sharpness.0 < 1.0 {
+        text.0 += &format!(", {:.0}% sharp", sharpness.0 * 100.0);
+    }
 }
