@@ -883,7 +883,7 @@ mod tests {
         }
         for guest in resort.guests() {
             let place = guest.place();
-            // A straight way may touch the corner of a tile in the water.
+            // The planks are wider than the way.
             let is_on_the_pier =
                 (place.x - resort.dock().x).abs() < 0.75 && place.z > resort.landing().z as f32;
             let height = resort.island().height(place.x, place.z);

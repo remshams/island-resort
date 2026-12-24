@@ -150,7 +150,7 @@ impl Ways {
     }
 
     /// Whether guests can walk on a tile, when their way starts or ends at the given places.
-    /// These may be in a building, or on a bit of water at the corner of a straight way.
+    /// These may be in a building. A place next to a closed tile may be on it by rounding.
     fn is_open(&self, tile: Tile, ends: &[Place]) -> bool {
         let building = self.building(tile);
         self.is_reached[index(tile)]
