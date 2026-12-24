@@ -10,10 +10,9 @@ use bevy::{
 use simulation::{Island, Kind, Obstacle, Resort, Tile};
 
 use crate::{
-    camera::IslandCamera,
-    graphics::PictureNode,
-    menu::money,
+    camera::{IslandCamera, PictureNode},
     resort::{CurrentResort, Screen},
+    widgets::money,
 };
 
 /// The mouse may move this many pixels during a click. More is a drag, which moves the camera.

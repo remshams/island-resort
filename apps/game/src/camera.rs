@@ -6,6 +6,7 @@ use bevy::{
         keyboard::{Key, KeyboardInput},
         mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     },
+    picking::hover::Hovered,
     prelude::*,
     window::PrimaryWindow,
 };
@@ -24,6 +25,12 @@ const VISIBLE_HEIGHT: f32 = 0.83;
 #[derive(Component)]
 #[require(Camera3d)]
 pub struct IslandCamera;
+
+/// The part of the window that shows the picture of the camera. `Hovered` tells whether the mouse is on the
+/// island or on something in front of it.
+#[derive(Component)]
+#[require(Hovered)]
+pub struct PictureNode;
 
 /// Where the camera is and what it looks at. Angles are in radians.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -8,7 +8,6 @@ use bevy::{
     },
     light::{AtmosphereEnvironmentMapLight, CascadeShadowConfigBuilder, DirectionalLightShadowMap},
     pbr::{AtmosphereSettings, ScreenSpaceAmbientOcclusion},
-    picking::hover::Hovered,
     post_process::bloom::Bloom,
     prelude::*,
     render::{
@@ -21,7 +20,10 @@ use bevy::{
 
 use wgpu_types::DeviceType;
 
-use crate::{camera::IslandCamera, scenery::Sun};
+use crate::{
+    camera::{IslandCamera, PictureNode},
+    scenery::Sun,
+};
 
 /// Low draws at most this many rows of pixels and enlarges the picture to the window.
 const MOST_ROWS_ON_LOW: f32 = 1080.0;
@@ -63,12 +65,6 @@ impl Quality {
 /// The picture of the island, which the window shows behind the text
 #[derive(Resource)]
 struct Picture(Handle<Image>);
-
-/// The part of the window that shows the picture. `Hovered` tells whether the mouse is on the
-/// island or on something in front of it.
-#[derive(Component)]
-#[require(Hovered)]
-pub struct PictureNode;
 
 /// `quality` is what the player asked for on the command line.
 pub fn plugin(quality: Option<Quality>) -> impl Plugin {
