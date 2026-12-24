@@ -127,30 +127,22 @@ fn tile_below(ray: Ray3d, island: &Island) -> Option<Tile> {
         .then(|| simulation::Place { x: hit.x, z: hit.z }.tile())
 }
 
-/// A press of the left mouse button that began on the island
-struct Press {
-    start: Vec2,
-    is_steady: bool,
-}
-
 fn click(
-    mut press: Local<Option<Press>>,
+    // Where a press began on the island, as long as it is not a drag
+    mut press: Local<Option<Vec2>>,
     buttons: Res<ButtonInput<MouseButton>>,
     pointer: Res<Pointer>,
     tool: Res<Tool>,
     mut resort: ResMut<CurrentResort>,
 ) {
     if buttons.just_pressed(MouseButton::Left) {
-        *press = pointer.tile.map(|_| Press {
-            start: pointer.position,
-            is_steady: true,
-        });
+        *press = pointer.tile.map(|_| pointer.position);
     }
-    if let Some(press) = &mut *press {
-        press.is_steady &= press.start.distance(pointer.position) <= STEADY;
+    if press.is_some_and(|start| start.distance(pointer.position) > STEADY) {
+        *press = None;
     }
     if buttons.just_released(MouseButton::Left)
-        && press.take().is_some_and(|press| press.is_steady)
+        && press.take().is_some()
         && let Some(tile) = pointer.tile
     {
         use_tool(&mut resort, *tool, tile);
