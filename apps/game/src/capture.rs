@@ -9,7 +9,7 @@ use bevy::{
     winit::WinitSettings,
 };
 
-use crate::graphics::Quality;
+use crate::{graphics::Quality, script};
 
 /// Shaders are built while the first frames are drawn.
 const WARM_UP: Duration = Duration::from_secs(4);
@@ -19,6 +19,7 @@ const MEASURE: Duration = Duration::from_secs(10);
 pub enum Capture {
     Screenshot(PathBuf),
     Benchmark,
+    Script(Vec<script::Command>),
 }
 
 pub fn plugin(capture: Option<Capture>) -> impl Plugin {
@@ -37,6 +38,9 @@ pub fn plugin(capture: Option<Capture>) -> impl Plugin {
             }
             Some(Capture::Benchmark) => {
                 app.add_systems(Update, measure.run_if(repeating_after_real_delay(WARM_UP)));
+            }
+            Some(Capture::Script(commands)) => {
+                app.add_plugins(script::plugin(commands));
             }
         }
     }
