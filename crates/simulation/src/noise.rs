@@ -58,6 +58,12 @@ mod tests {
         assert_ne!(random(1, 0, 0), random(2, 0, 0));
     }
 
+    /// An island uses only the upper bits, so pinning an island does not pin the lower ones.
+    #[test]
+    fn hash_stays_the_same() {
+        assert_eq!(hash(7, 1, 2), 9_666_382_561_351_213_437);
+    }
+
     proptest! {
         #[test]
         fn random_numbers_stay_in_range(seed: u64, x: i32, z: i32) {
