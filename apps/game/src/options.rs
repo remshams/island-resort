@@ -7,7 +7,7 @@ pub const USAGE: &str = "Usage: island-resort [options]
   --size WIDTHxHEIGHT   window size, twice as many pixels on a Retina display
   --screenshot FILE     save what the window shows as PNG and quit
   --benchmark           measure the frame rate of a full resort for ten seconds and quit
-  --full-resort         start in the middle of a season with many guests
+  --full-resort         start in a season with many guests, which is won after a minute
   --script COMMANDS     play without a person and quit, for example
                         \"wait 3; key enter; key 1; move 640 400; click; report\"";
 
