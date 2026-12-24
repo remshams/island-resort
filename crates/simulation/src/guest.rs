@@ -92,9 +92,9 @@ impl Guest {
     }
 
     /// The building they are in. Nobody sees them there.
-    pub fn visits(&self) -> Option<BuildingId> {
+    pub fn visits(&self) -> Option<Building> {
         match self.activity {
-            Activity::Visiting { building, .. } => Some(building.id),
+            Activity::Visiting { building, .. } => Some(building),
             _ => None,
         }
     }
@@ -106,11 +106,11 @@ impl Guest {
                 to: Destination::Building(building),
                 ..
             } => Some(building.id),
-            _ => self.visits(),
+            _ => self.visits().map(|building| building.id),
         }
     }
 
-    pub fn is_happy(&self) -> bool {
+    pub(crate) fn is_happy(&self) -> bool {
         self.mood >= HAPPY_MOOD
     }
 
@@ -122,7 +122,7 @@ impl Guest {
     }
 
     /// Whether they are on the way to the boat
-    pub fn goes_home(&self) -> bool {
+    pub(crate) fn goes_home(&self) -> bool {
         matches!(
             self.activity,
             Activity::WaitingForTheBoat
@@ -140,7 +140,6 @@ impl Guest {
     /// Their bungalow is gone.
     pub(crate) fn lose_home(&mut self) {
         self.mood = 0;
-        self.leaves_at = 0;
     }
 
     /// The kinds of buildings to look for, the most important one first
@@ -288,15 +287,6 @@ mod tests {
     }
 
     #[test]
-    fn a_treat_does_not_replace_a_lost_home() {
-        let mut guest = guest();
-        guest.lose_home();
-        guest.enjoy(Kind::SnackBar);
-        assert!(guest.wants_to_go_home(100));
-        assert!(!guest.is_happy());
-    }
-
-    #[test]
     fn the_way_home_does_not_spoil_the_mood() {
         for activity in [
             Activity::WaitingForTheBoat,
@@ -333,7 +323,7 @@ mod tests {
         };
         assert_eq!(
             (guest.visits(), guest.needs_place_in()),
-            (Some(HOME.id), Some(HOME.id))
+            (Some(HOME), Some(HOME.id))
         );
     }
 

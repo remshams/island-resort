@@ -34,7 +34,7 @@ pub enum Outcome {
 }
 
 /// Where the money came from and where it went
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Accounts {
     pub start: i32,
     /// What guests paid
@@ -85,10 +85,7 @@ impl Resort {
             guests: Vec::new(),
             accounts: Accounts {
                 start: money,
-                earned: 0,
-                upkeep: 0,
-                built: 0,
-                refunded: 0,
+                ..Accounts::default()
             },
             next_id: 0,
             happy_guests: 0,
@@ -602,14 +599,14 @@ mod tests {
     #[test]
     fn a_guest_moves_in_and_pays_for_the_night() {
         let mut resort = resort_with(2500, &[Kind::Bungalow]);
-        let home = resort.buildings()[0].id;
+        let home = resort.buildings()[0];
         pass_until(&mut resort, |resort| {
             resort
                 .guests()
                 .first()
                 .is_some_and(|guest| guest.visits() == Some(home))
         });
-        assert_eq!(resort.guests()[0].place(), resort.buildings()[0].place());
+        assert_eq!(resort.guests()[0].place(), home.place());
         assert_eq!(resort.accounts().earned, 0);
         pass(&mut resort, Kind::Bungalow.visit_steps() - 1);
         assert_eq!(resort.accounts().earned, 0);
@@ -656,18 +653,13 @@ mod tests {
     #[test]
     fn visitors_of_a_demolished_bar_look_for_another() {
         let mut resort = resort_with(RICH, &[Kind::Bungalow, Kind::SnackBar, Kind::SnackBar]);
-        pass_until(&mut resort, |resort| {
-            let visits_bar = |guest: &Guest| {
-                guest
-                    .visits()
-                    .is_some_and(|id| id != resort.buildings()[0].id)
-            };
-            resort.guests().iter().any(visits_bar)
-        });
-        let bar = resort
-            .guests()
-            .iter()
-            .find_map(|guest| guest.visits().filter(|id| *id != resort.buildings()[0].id));
+        let visited_bar = |resort: &Resort| {
+            let bars = resort.guests().iter().filter_map(Guest::visits);
+            let mut bars = bars.filter(|building| building.kind == Kind::SnackBar);
+            bars.next().map(|bar| bar.id)
+        };
+        pass_until(&mut resort, |resort| visited_bar(resort).is_some());
+        let bar = visited_bar(&resort);
         let earned = resort.accounts().earned;
         resort.demolish(bar.unwrap());
         assert!(

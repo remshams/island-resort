@@ -13,13 +13,14 @@ const HORIZON: f32 = 90.0;
 /// How far the boat is from the pier. It waits out of sight between two rounds.
 pub fn distance(step: u32) -> f32 {
     let time = step % ROUND;
-    let sailed = |steps: u32| steps as f32 / SAIL as f32;
-    if time < SAIL {
-        // Fast at the horizon and slow at the pier
-        HORIZON * (1.0 - ease(0.5 + sailed(time) / 2.0)) * 2.0
+    // Steps of sailing between the boat and the pier
+    let away = if time < SAIL {
+        SAIL - time
     } else {
-        HORIZON * ease(sailed(time.saturating_sub(SAIL + STOP)) / 2.0).min(0.5) * 2.0
-    }
+        time.saturating_sub(SAIL + STOP).min(SAIL)
+    };
+    // Fast at the horizon and slow at the pier
+    HORIZON * 2.0 * ease(away as f32 / SAIL as f32 / 2.0)
 }
 
 pub fn is_at_the_pier(step: u32) -> bool {
