@@ -25,6 +25,60 @@ use crate::{camera::IslandCamera, scenery::Sun};
 /// Low draws at most this many rows of pixels and enlarges the picture to the window.
 const MOST_ROWS_ON_LOW: f32 = 1080.0;
 
+/// Experiment: is this word in ISLAND_TEST?
+fn test(word: &str) -> bool {
+    std::env::var("ISLAND_TEST").is_ok_and(|all| all.split(',').any(|one| one == word))
+}
+
+fn test_rows() -> f32 {
+    std::env::var("ISLAND_TEST")
+        .ok()
+        .and_then(|all| {
+            all.split(',')
+                .find_map(|one| one.strip_prefix("rows=")?.parse().ok())
+        })
+        .unwrap_or(f32::MAX)
+}
+
+/// How much smaller than the window High draws the picture on this computer
+#[derive(Resource)]
+struct Sharpness(f32);
+
+/// Draws fewer pixels until the game reaches 60 frames per second.
+fn adapt_sharpness(
+    time: Res<Time<Real>>,
+    quality: Res<Quality>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut size: Local<UVec2>,
+    mut frames: Local<Vec<f32>>,
+    mut sharpness: ResMut<Sharpness>,
+) {
+    if quality.is_changed() || *size != window.physical_size() {
+        *size = window.physical_size();
+        sharpness.0 = 1.0;
+        frames.clear();
+    }
+    if *quality == Quality::Low || !(window.focused || test("unfocused")) {
+        return;
+    }
+    frames.push(time.delta_secs());
+    if frames.len() == 60 {
+        // The middle one, because building shaders makes a few frames very slow.
+        frames.sort_unstable_by(f32::total_cmp);
+        let rate = 1.0 / frames[30];
+        if rate < 55.0 {
+            let lowest = (MOST_ROWS_ON_LOW / size.y as f32).min(1.0);
+            sharpness.0 = (sharpness.0 * (rate / 60.0).sqrt()).max(lowest);
+        }
+        println!(
+            "{:.1}s: {rate:.0} fps, {:.0} rows",
+            time.elapsed_secs(),
+            sharpness.0 * size.y as f32
+        );
+        frames.clear();
+    }
+}
+
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quality {
     Low,
@@ -50,7 +104,7 @@ impl Quality {
     fn picture_size(self, window: UVec2) -> UVec2 {
         let scale = match self {
             Self::Low => (MOST_ROWS_ON_LOW / window.y as f32).min(1.0),
-            Self::High => 1.0,
+            Self::High => (test_rows() / window.y as f32).min(1.0),
         };
         (window.as_vec2() * scale)
             .round()
@@ -73,6 +127,13 @@ pub fn plugin(quality: Option<Quality>) -> impl Plugin {
                     quality.unwrap_or_else(|| Quality::suited_to(adapter.device_type)),
                 );
             },
+        )
+        .insert_resource(Sharpness(1.0))
+        .add_systems(
+            Update,
+            adapt_sharpness
+                .before(resize_picture)
+                .run_if(|| test("dynamic")),
         )
         .add_systems(PostStartup, show_picture)
         .add_systems(
@@ -99,9 +160,13 @@ fn show_picture(
         Exposure { ev100: 13.2 },
         Tonemapping::AcesFitted,
         AtmosphereSettings::default(),
-        AtmosphereEnvironmentMapLight::default(),
         Msaa::Off,
     ));
+    if !test("env=off") {
+        commands
+            .entity(*camera)
+            .insert(AtmosphereEnvironmentMapLight::default());
+    }
     commands.spawn((
         Camera2d,
         // After the island camera, so that the window shows the picture of this frame
@@ -133,11 +198,14 @@ fn switch(mut quality: ResMut<Quality>, keys: Res<ButtonInput<KeyCode>>) {
 
 fn resize_picture(
     quality: Res<Quality>,
+    sharpness: Res<Sharpness>,
     picture: Res<Picture>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let size = quality.picture_size(window.physical_size());
+    let size = (quality.picture_size(window.physical_size()).as_vec2() * sharpness.0)
+        .round()
+        .as_uvec2();
     if let Some(mut image) = images.get_mut(&picture.0)
         && image.size() != size
     {
@@ -176,6 +244,33 @@ fn apply_to_camera(
             Bloom::NATURAL,
         )),
     };
+    if *quality == Quality::High {
+        use bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel as Level;
+        for (word, quality_level) in [("ssao=low", Level::Low), ("ssao=medium", Level::Medium)] {
+            if test(word) {
+                camera.insert(ScreenSpaceAmbientOcclusion {
+                    quality_level,
+                    ..default()
+                });
+            }
+        }
+        if test("ssao=off") {
+            camera.remove::<(ScreenSpaceAmbientOcclusion, NormalPrepass)>();
+        }
+        if test("bloom=off") {
+            camera.remove::<Bloom>();
+        }
+        if test("taa=off") {
+            camera
+                .remove::<(
+                    TemporalAntiAliasing,
+                    MotionVectorPrepass,
+                    TemporalJitter,
+                    MipBias,
+                )>()
+                .insert(Fxaa::default());
+        }
+    }
 }
 
 fn apply_to_sun(mut commands: Commands, quality: Res<Quality>, sun: Single<Entity, With<Sun>>) {
@@ -184,6 +279,7 @@ fn apply_to_sun(mut commands: Commands, quality: Res<Quality>, sun: Single<Entit
     }
     let (size, num_cascades, maximum_distance) = match *quality {
         Quality::Low => (2048, 3, 180.0),
+        Quality::High if test("shadow=low") => (2048, 3, 180.0),
         Quality::High => (4096, 4, 260.0),
     };
     commands.insert_resource(DirectionalLightShadowMap { size });
