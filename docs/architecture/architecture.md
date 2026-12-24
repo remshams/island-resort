@@ -223,7 +223,7 @@ bungalow or to the nearest bar with a free place, which stays reserved for them.
 walk straight if nothing is in the way. Otherwise a breadth-first search over the tiles
 finds a way around the sea and the buildings, and only its corners stay. A building that
 would cut off another building, a guest or the way inland can't be built, so every way
-exists.
+exists. Nobody walks into a gap that buildings close on all sides.
 
 The prices and goals are constants in `building` and `resort`. Simulated players in
 `player` test them on six islands: a slow and careful player wins, and players who spend

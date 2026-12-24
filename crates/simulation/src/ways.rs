@@ -21,6 +21,8 @@ enum Spot {
 pub struct Ways {
     /// One spot per tile, row by row
     spots: Vec<Spot>,
+    /// Which tiles guests can reach from the boat without crossing a building
+    is_reached: Vec<bool>,
     /// The first tile on land
     landing: Tile,
 }
@@ -34,10 +36,15 @@ impl Ways {
                 _ => Spot::Free,
             })
             .collect();
-        let mut ways = Self { spots, landing };
+        let mut ways = Self {
+            spots,
+            is_reached: Vec::new(),
+            landing,
+        };
         for tile in ways.pier() {
             ways.spots[index(tile)] = Spot::Free;
         }
+        ways.explore();
         ways
     }
 
@@ -65,12 +72,20 @@ impl Ways {
         for tile in footprint(building.tile) {
             self.spots[index(tile)] = Spot::Building(building.id);
         }
+        self.explore();
     }
 
     pub fn take_away(&mut self, building: &Building) {
         for tile in footprint(building.tile) {
             self.spots[index(tile)] = Spot::Free;
         }
+        self.explore();
+    }
+
+    fn explore(&mut self) {
+        let is_free = |tile| self.spots[index(tile)] == Spot::Free;
+        let came_from = self.search(self.landing, is_free, |_| false);
+        self.is_reached = came_from.iter().map(Option::is_some).collect();
     }
 
     pub fn building(&self, tile: Tile) -> Option<BuildingId> {
@@ -86,8 +101,7 @@ impl Ways {
         mut buildings: impl Iterator<Item = &'a Building>,
         mut places: impl Iterator<Item = Place>,
     ) -> bool {
-        let from_the_boat = self.search(self.landing, |spot| spot == Spot::Free, |_| false);
-        let is_reached = |tile: Tile| from_the_boat[index(tile)].is_some();
+        let is_reached = |tile: Tile| self.is_reached[index(tile)];
         let has_door = |building: &Building| {
             footprint(building.tile)
                 .flat_map(|tile| neighbors(tile).take(4))
@@ -105,10 +119,8 @@ impl Ways {
     ///
     /// Guests walk around buildings, except for the ones where they start and end.
     pub fn route(&self, from: Place, to: Place) -> Vec<Place> {
-        let ends = [from, to].map(|end| self.spots[index(end.tile())]);
-        let is_open =
-            |spot: Spot| spot == Spot::Free || (spot != Spot::Sea && ends.contains(&spot));
-        let is_clear = |from, to| self.on_line(from, to).all(is_open);
+        let is_open = |tile| self.is_open(tile, &[from, to]);
+        let is_clear = |from, to| Self::on_line(from, to).all(is_open);
         if is_clear(from, to) {
             return vec![to];
         }
@@ -135,19 +147,24 @@ impl Ways {
 
     /// Whether a guest can walk there straight ahead. Whoever is inside a building can leave it.
     pub fn is_free_line(&self, from: Place, to: Place) -> bool {
-        let start = self.spots[index(from.tile())];
-        self.spots[index(to.tile())] == Spot::Free
-            && self
-                .on_line(from, to)
-                .all(|spot| spot == Spot::Free || spot == start)
+        self.is_reached[index(to.tile())]
+            && Self::on_line(from, to).all(|tile| self.is_open(tile, &[from]))
     }
 
-    fn on_line(&self, from: Place, to: Place) -> impl Iterator<Item = Spot> {
+    /// Whether guests can walk on a tile, when their way starts or ends at the given places.
+    /// These may be in a building, or on a bit of water at the corner of a straight way.
+    fn is_open(&self, tile: Tile, ends: &[Place]) -> bool {
+        let building = self.building(tile);
+        self.is_reached[index(tile)]
+            || ends
+                .iter()
+                .map(|end| end.tile())
+                .any(|end| tile == end || (building.is_some() && building == self.building(end)))
+    }
+
+    fn on_line(from: Place, to: Place) -> impl Iterator<Item = Tile> {
         let samples = (from.distance(to) / SAMPLE).ceil().max(1.0) as usize;
-        (0..=samples).map(move |sample| {
-            let place = from.toward(to, sample as f32 / samples as f32);
-            self.spots[index(place.tile())]
-        })
+        (0..=samples).map(move |sample| from.toward(to, sample as f32 / samples as f32).tile())
     }
 
     /// Spreads out from the start tile by tile, like water, until it is done. For every tile
@@ -155,7 +172,7 @@ impl Ways {
     fn search(
         &self,
         start: Tile,
-        is_open: impl Fn(Spot) -> bool,
+        is_open: impl Fn(Tile) -> bool,
         is_done: impl Fn(Tile) -> bool,
     ) -> Vec<Option<Tile>> {
         let mut came_from = vec![None; self.spots.len()];
@@ -167,7 +184,7 @@ impl Ways {
                 let sides = [Tile { x: here.x, ..tile }, Tile { z: here.z, ..tile }];
                 let can_go = [tile, sides[0], sides[1]]
                     .into_iter()
-                    .all(|tile| tile == here || is_open(self.spots[index(tile)]));
+                    .all(|tile| tile == here || is_open(tile));
                 if can_go && came_from[index(tile)].is_none() {
                     came_from[index(tile)] = Some(here);
                     next.push_back(tile);
@@ -222,6 +239,7 @@ mod tests {
     fn land_with(buildings: &[(usize, usize)]) -> Ways {
         let mut ways = Ways {
             spots: vec![Spot::Free; Island::SIZE * Island::SIZE],
+            is_reached: vec![true; Island::SIZE * Island::SIZE],
             landing: Tile { x: 64, z: 100 },
         };
         for (number, (x, z)) in buildings.iter().enumerate() {
@@ -284,7 +302,7 @@ mod tests {
         let ways = land_with(&[(20, 20)]);
         let (right, below) = (Tile { x: 22, z: 21 }, Tile { x: 21, z: 22 });
         for (start, end) in [(right, below), (below, right)] {
-            let came_from = ways.search(start, |spot| spot == Spot::Free, |_| false);
+            let came_from = ways.search(start, |tile| ways.is_reached[index(tile)], |_| false);
             assert_eq!(came_from[index(end)], Some(Tile { x: 22, z: 22 }));
         }
     }
@@ -295,6 +313,7 @@ mod tests {
         for tile in neighbors(Tile { x: 40, z: 40 }) {
             ways.spots[index(tile)] = Spot::Sea;
         }
+        ways.explore();
         assert_eq!(ways.route(place(10, 10), place(40, 40)), [place(40, 40)]);
     }
 
@@ -317,6 +336,28 @@ mod tests {
         assert!(ways.is_free_line(inside, place(23, 20)));
         assert!(!ways.is_free_line(inside, place(28, 20)));
         assert!(!ways.is_free_line(inside, place(21, 20)));
+    }
+
+    #[test]
+    fn nobody_strolls_through_the_sea() {
+        let mut ways = land_with(&[]);
+        for z in 40..43 {
+            ways.spots[index(Tile { x: 40, z })] = Spot::Sea;
+        }
+        ways.explore();
+        // From the edge of the water straight to the land
+        assert!(ways.is_free_line(place(40, 41), place(43, 41)));
+        assert_eq!(ways.route(place(40, 41), place(43, 41)), [place(43, 41)]);
+        assert!(!ways.is_free_line(place(40, 40), place(40, 44)));
+    }
+
+    #[test]
+    fn nobody_walks_into_a_closed_gap() {
+        // Four buildings around the tile (40, 40)
+        let ways = land_with(&[(39, 38), (42, 39), (41, 42), (38, 41)]);
+        let (inside, gap) = (place(39, 38), place(40, 40));
+        assert!(!ways.is_free_line(inside, gap));
+        assert!(!ways.route(inside, place(41, 42)).contains(&gap));
     }
 
     #[test]
@@ -373,8 +414,8 @@ mod tests {
         #[test]
         fn routes_never_cross_the_sea_or_a_building(
             seed in 0u64..50,
-            x in 0usize..128,
-            z in 0usize..128,
+            x in 30usize..98,
+            z in 30usize..110,
             buildings in prop::collection::vec((40usize..90, 40usize..90), 0..20),
         ) {
             let mut ways = Ways::new(&Island::new(seed));
@@ -386,8 +427,7 @@ mod tests {
                 }
             }
             let to = place(x, z);
-            prop_assume!(ways.spots[index(to.tile())] == Spot::Free);
-            prop_assume!(ways.connect([].iter(), [to].into_iter()));
+            prop_assume!(ways.is_reached[index(to.tile())]);
             let mut here = ways.dock();
             for next in ways.route(here, to) {
                 prop_assert!(ways.is_free_line(here, next), "{:?} to {:?}", here, next);

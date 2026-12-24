@@ -61,6 +61,7 @@ pub struct Guest {
     wants: [u32; 3],
     mood: u32,
     leaves_at: u32,
+    spent: i32,
 }
 
 impl Guest {
@@ -80,6 +81,7 @@ impl Guest {
             wants,
             mood: FIRST_MOOD,
             leaves_at: step + STAY,
+            spent: 0,
         }
     }
 
@@ -108,6 +110,11 @@ impl Guest {
             } => Some(building.id),
             _ => self.visits().map(|building| building.id),
         }
+    }
+
+    /// What they paid for all their visits
+    pub fn spent(&self) -> i32 {
+        self.spent
     }
 
     pub(crate) fn is_happy(&self) -> bool {
@@ -164,7 +171,9 @@ impl Guest {
         }
     }
 
+    /// The end of a visit: they pay and feel better.
     pub(crate) fn enjoy(&mut self, kind: Kind) {
+        self.spent += kind.charge();
         self.wants[kind as usize] = 0;
         self.mood = (self.mood + TREAT).min(BEST_MOOD);
     }
@@ -261,6 +270,7 @@ mod tests {
         assert_eq!(guest.misses(), Some(Kind::SnackBar));
         guest.enjoy(Kind::SnackBar);
         assert_eq!(guest.wants, [2, 0, 14]);
+        assert_eq!(guest.spent(), Kind::SnackBar.charge());
         assert_eq!((guest.mood, guest.misses()), (FIRST_MOOD - 2 + 60, None));
     }
 

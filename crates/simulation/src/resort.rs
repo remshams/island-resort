@@ -888,6 +888,8 @@ mod tests {
                 (place.x - resort.dock().x).abs() < 0.75 && place.z > resort.landing().z as f32;
             let height = resort.island().height(place.x, place.z);
             prop_assert!(is_on_the_pier || height > -0.1, "{guest:?} swims");
+            let never_enclosed = resort.ways.connect([].iter(), [place].into_iter());
+            prop_assert!(never_enclosed, "{guest:?} is enclosed");
         }
         Ok(())
     }
