@@ -14,11 +14,7 @@ const HORIZON: f32 = 90.0;
 pub fn distance(step: u32) -> f32 {
     let time = step % ROUND;
     // Steps of sailing between the boat and the pier
-    let away = if time < SAIL {
-        SAIL - time
-    } else {
-        time.saturating_sub(SAIL + STOP).min(SAIL)
-    };
+    let away = SAIL.saturating_sub(time) + time.saturating_sub(SAIL + STOP).min(SAIL);
     // Fast at the horizon and slow at the pier
     HORIZON * 2.0 * ease(away as f32 / SAIL as f32 / 2.0)
 }

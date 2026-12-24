@@ -352,6 +352,16 @@ mod tests {
         assert_eq!(guest.place, end);
         guest.activity = Activity::WaitingForTheBoat;
         assert!(!guest.walk());
+        // Exactly one step
+        guest.place = Place { x: 0.0, z: 0.0 };
+        walk(&mut guest, &[Place { x: 0.15, z: 0.0 }]);
+        assert!(guest.walk());
+    }
+
+    #[test]
+    fn strolls_are_the_same_in_every_game() {
+        let place = guest().stroll(1, 100);
+        assert_eq!((place.x, place.z), (50.900295, 49.37329));
     }
 
     #[test]

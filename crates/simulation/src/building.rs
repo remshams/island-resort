@@ -28,11 +28,13 @@ impl Building {
     }
 }
 
+/// Tiles on each side of the middle
+const REACH: usize = Building::SIZE / 2;
+
 /// The tiles below a building with the given middle. At the edge of the map, tiles repeat.
 pub fn footprint(middle: Tile) -> impl Iterator<Item = Tile> {
-    let reach = Building::SIZE / 2;
     let around = move |line: usize| {
-        (line.saturating_sub(reach)..=line + reach).map(|line| line.min(crate::Island::SIZE - 1))
+        (line.saturating_sub(REACH)..=line + REACH).map(|line| line.min(crate::Island::SIZE - 1))
     };
     around(middle.z).flat_map(move |z| around(middle.x).map(move |x| Tile { x, z }))
 }
