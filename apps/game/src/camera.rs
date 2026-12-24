@@ -1,8 +1,9 @@
 //! The camera, which circles around a place on the island
 use bevy::{
     input::{
+        ButtonState,
         gestures::PinchGesture,
-        keyboard::Key,
+        keyboard::{Key, KeyboardInput},
         mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     },
     prelude::*,
@@ -108,11 +109,16 @@ fn steer_with_keys(
     mut views: ResMut<CameraViews>,
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
-    letters: Res<ButtonInput<Key>>,
+    mut typed: MessageReader<KeyboardInput>,
+    mut zoom_key: Local<Option<ZoomKey>>,
 ) {
-    views.target = views
-        .target
-        .moved(from_keys(&keys, &letters, time.delta_secs()));
+    let mut movement = from_keys(&keys, time.delta_secs());
+    if let Some(pressed) = typed.read().filter_map(ZoomKey::typed).last() {
+        *zoom_key = Some(pressed);
+    }
+    *zoom_key = zoom_key.filter(|key| keys.pressed(key.place));
+    movement.zoom = zoom_key.map_or(0.0, |key| key.speed) * time.delta_secs();
+    views.target = views.target.moved(movement);
 }
 
 fn steer_with_mouse(
@@ -128,9 +134,7 @@ fn steer_with_mouse(
         movement.turn = -motion.delta.x * 0.005;
         movement.pitch = motion.delta.y * 0.005;
     } else if buttons.any_pressed([MouseButton::Left, MouseButton::Middle]) {
-        // The ground in the middle of the screen follows the mouse.
-        movement.pan =
-            motion.delta * Vec2::new(-1.0, 1.0) * VISIBLE_HEIGHT / window.height().max(1.0);
+        movement.pan = drag(motion.delta, window.height(), views.target.pitch);
     }
     let scrolled = match scroll.unit {
         MouseScrollUnit::Line => scroll.delta.y * 0.12,
@@ -138,6 +142,14 @@ fn steer_with_mouse(
     };
     movement.zoom = scrolled + pinch(pinches.read()) * 1.5;
     views.target = views.target.moved(movement);
+}
+
+/// Moves the ground in the middle of the screen as far as the mouse, or further where a hill
+/// lifts the camera.
+fn drag(mouse: Vec2, window_height: f32, pitch: f32) -> Vec2 {
+    let pan = mouse * VISIBLE_HEIGHT / window_height.max(1.0);
+    // The lower the camera, the more ground fits into the same height on the screen.
+    Vec2::new(-pan.x, pan.y / pitch.sin())
 }
 
 /// macOS sometimes reports a pinch that is not a number.
@@ -148,12 +160,38 @@ fn pinch<'a>(pinches: impl Iterator<Item = &'a PinchGesture>) -> f32 {
         .sum()
 }
 
-fn from_keys(keys: &ButtonInput<KeyCode>, letters: &ButtonInput<Key>, seconds: f32) -> Movement {
+/// The key that typed "+" or "-", which is in other places on other keyboards
+///
+/// It remembers the place and not the character, because letting go of Shift first changes the
+/// character of a held key.
+#[derive(Clone, Copy)]
+struct ZoomKey {
+    place: KeyCode,
+    speed: f32,
+}
+
+impl ZoomKey {
+    fn typed(input: &KeyboardInput) -> Option<Self> {
+        let Key::Character(typed) = &input.logical_key else {
+            return None;
+        };
+        let speed = match typed.as_str() {
+            "+" | "=" => 1.5,
+            "-" => -1.5,
+            _ => return None,
+        };
+        (input.state == ButtonState::Pressed).then_some(Self {
+            place: input.key_code,
+            speed,
+        })
+    }
+}
+
+fn from_keys(keys: &ButtonInput<KeyCode>, seconds: f32) -> Movement {
     use KeyCode::*;
     let axis = |less: [KeyCode; 2], more: [KeyCode; 2]| {
         f32::from(keys.any_pressed(more)) - f32::from(keys.any_pressed(less))
     };
-    let typed = |letter: &str| f32::from(letters.pressed(Key::Character(letter.into())));
     let pan = Vec2::new(
         axis([KeyA, ArrowLeft], [KeyD, ArrowRight]),
         axis([KeyS, ArrowDown], [KeyW, ArrowUp]),
@@ -162,8 +200,7 @@ fn from_keys(keys: &ButtonInput<KeyCode>, letters: &ButtonInput<Key>, seconds: f
         pan: pan.normalize_or_zero() * 0.8 * seconds,
         turn: axis([KeyE; 2], [KeyQ; 2]) * 1.6 * seconds,
         pitch: axis([KeyF; 2], [KeyR; 2]) * seconds,
-        // These keys are in other places on other keyboards.
-        zoom: (typed("+") - typed("-")) * 1.5 * seconds,
+        zoom: 0.0,
     }
 }
 
@@ -218,16 +255,11 @@ mod tests {
     }
 
     #[test]
-    fn keys_move_turn_and_zoom() {
+    fn keys_move_turn_and_tilt() {
         let press = |key| {
             let mut keys = ButtonInput::default();
             keys.press(key);
-            from_keys(&keys, &ButtonInput::default(), 1.0)
-        };
-        let typed = |letter: &str| {
-            let mut letters = ButtonInput::default();
-            letters.press(Key::Character(letter.into()));
-            from_keys(&ButtonInput::default(), &letters, 1.0)
+            from_keys(&keys, 1.0)
         };
         assert!(press(KeyCode::KeyD).pan.x > 0.0);
         assert!(press(KeyCode::ArrowLeft).pan.x < 0.0);
@@ -235,11 +267,76 @@ mod tests {
         assert!(press(KeyCode::ArrowDown).pan.y < 0.0);
         assert!(press(KeyCode::KeyQ).turn > 0.0);
         assert!(press(KeyCode::KeyE).turn < 0.0);
-        assert!(typed("+").zoom > 0.0);
-        assert!(typed("-").zoom < 0.0);
         assert!(press(KeyCode::KeyR).pitch > 0.0);
         assert!(press(KeyCode::KeyF).pitch < 0.0);
         assert_eq!(press(KeyCode::KeyX), Movement::default());
+    }
+
+    fn type_key(letter: &str, state: ButtonState) -> KeyboardInput {
+        KeyboardInput {
+            key_code: KeyCode::BracketRight,
+            logical_key: Key::Character(letter.into()),
+            state,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        }
+    }
+
+    #[test]
+    fn typing_plus_and_minus_zooms() {
+        let speed =
+            |letter| ZoomKey::typed(&type_key(letter, ButtonState::Pressed)).map(|key| key.speed);
+        assert_eq!(speed("+"), Some(1.5));
+        assert_eq!(speed("="), Some(1.5));
+        assert_eq!(speed("-"), Some(-1.5));
+        assert_eq!(speed("x"), None);
+        assert!(ZoomKey::typed(&type_key("+", ButtonState::Released)).is_none());
+    }
+
+    #[test]
+    fn zoom_lasts_until_the_key_is_let_go() {
+        let view = View {
+            distance: 88.0,
+            ..VIEW
+        };
+        let mut app = App::new();
+        app.add_plugins(bevy::input::InputPlugin)
+            .init_resource::<Time>()
+            .insert_resource(CameraViews {
+                current: view,
+                target: view,
+            })
+            .add_systems(Update, steer_with_keys);
+        let mut distance_after = |input: Option<KeyboardInput>| {
+            if let Some(input) = input {
+                app.world_mut().write_message(input);
+            }
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_millis(100));
+            app.update();
+            app.world().resource::<CameraViews>().target.distance
+        };
+        let start = distance_after(None);
+        let pressed = distance_after(Some(type_key("+", ButtonState::Pressed)));
+        let held = distance_after(None);
+        // Without Shift, the same key types another character.
+        let released = distance_after(Some(type_key("]", ButtonState::Released)));
+        assert!(pressed < start);
+        assert!(held < pressed);
+        assert_eq!(released, held);
+        assert_eq!(distance_after(None), held);
+    }
+
+    #[test]
+    fn dragging_moves_the_ground_as_far_as_the_mouse() {
+        let mouse = Vec2::new(100.0, 100.0);
+        let from_above = drag(mouse, 830.0, FRAC_PI_2);
+        assert!(from_above.abs_diff_eq(Vec2::new(-0.1, 0.1), 0.001));
+        // Half of the height is visible at an angle of 30 degrees.
+        let at_an_angle = drag(mouse, 830.0, 30f32.to_radians());
+        assert!(at_an_angle.abs_diff_eq(Vec2::new(-0.1, 0.2), 0.001));
     }
 
     #[test]
