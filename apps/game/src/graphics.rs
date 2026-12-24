@@ -247,4 +247,26 @@ mod tests {
             assert_eq!(quality.picture_size(UVec2::ZERO), UVec2::ONE);
         }
     }
+
+    #[test]
+    fn switching_changes_the_size_of_the_picture() {
+        let mut app = App::new();
+        let mut images = Assets::<Image>::default();
+        let picture = images.add(Image::default());
+        app.insert_resource(images)
+            .insert_resource(Picture(picture.clone()))
+            .add_systems(Update, resize_picture);
+        let window = Window {
+            resolution: (2560, 1664).into(),
+            ..default()
+        };
+        app.world_mut().spawn((window, PrimaryWindow));
+        for quality in [Quality::High, Quality::Low, Quality::High] {
+            app.insert_resource(quality);
+            app.update();
+            let images = app.world().resource::<Assets<Image>>();
+            let size = images.get(&picture).unwrap().size();
+            assert_eq!(size, quality.picture_size(UVec2::new(2560, 1664)));
+        }
+    }
 }
