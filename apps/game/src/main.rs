@@ -7,7 +7,10 @@ mod island;
 mod options;
 mod scenery;
 
-use bevy::{prelude::*, window::PresentMode};
+use bevy::{
+    prelude::*,
+    window::{PresentMode, WindowResolution},
+};
 
 use capture::Capture;
 use options::Options;
@@ -24,13 +27,19 @@ fn main() -> AppExit {
             return AppExit::from_code(2);
         }
     };
+    let mut resolution = WindowResolution::from(options.size);
+    let benchmark = options.capture == Some(Capture::Benchmark);
+    if benchmark {
+        // The same number of pixels on every screen
+        resolution.set_scale_factor_override(Some(1.0));
+    }
     let window = Window {
         title: "Island Resort".into(),
-        resolution: options.size.into(),
+        resolution,
         // Screenshots and measurements need the exact size, but tiling desktops resize windows.
         resizable: options.capture.is_none(),
         // A benchmark measures how fast the game could be, not how fast the screen is.
-        present_mode: if options.capture == Some(Capture::Benchmark) {
+        present_mode: if benchmark {
             PresentMode::AutoNoVsync
         } else {
             PresentMode::AutoVsync
@@ -48,7 +57,7 @@ fn main() -> AppExit {
             camera::plugin,
             graphics::plugin(options.quality),
             hud::plugin,
-            capture::plugin(options.capture),
+            capture::plugin(options.capture, options.switch_graphics),
         ))
         .run()
 }
