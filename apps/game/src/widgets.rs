@@ -67,13 +67,6 @@ pub fn button(node: Node) -> impl Bundle {
     )
 }
 
-/// Changes a text only when it is different, because every change costs a new layout.
-pub fn write(text: &mut Mut<Text>, new: impl AsRef<str>) {
-    if text.0 != new.as_ref() {
-        text.0 = new.as_ref().into();
-    }
-}
-
 type ButtonChanged = Or<(Changed<Hovered>, Changed<Chosen>)>;
 
 fn color_buttons(mut buttons: Query<(&Hovered, &Chosen, &mut BackgroundColor), ButtonChanged>) {

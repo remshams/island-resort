@@ -14,7 +14,7 @@ use crate::{
     construction::{self, Pointer, Preview, Tool, name},
     graphics::Quality,
     resort::{CurrentResort, Screen, Speed},
-    widgets::{self, BAD, BRIGHT, Chosen, FAINT, GOOD, button, money, panel, text, write},
+    widgets::{self, BAD, BRIGHT, Chosen, FAINT, GOOD, button, money, panel, text},
 };
 
 /// The numbers at the top
@@ -232,7 +232,8 @@ fn show_numbers(
     mut bars: Query<(&Bar, &mut Node)>,
 ) {
     for (number, mut text, mut color) in &mut numbers {
-        write(&mut text, value(*number, &resort));
+        // Every change of a text costs a new layout.
+        text.set_if_neq(Text(value(*number, &resort)));
         let is_bad = *number == Number::Upkeep && resort.money() < resort.upkeep();
         color.set_if_neq(TextColor(if is_bad { BAD } else { BRIGHT }));
     }
@@ -266,10 +267,8 @@ fn progress(number: Number, resort: &Resort) -> f32 {
     (part / whole).min(1.0)
 }
 
-fn show_advice(resort: Res<CurrentResort>, mut text: Query<&mut Text, With<Advice>>) {
-    for mut text in &mut text {
-        write(&mut text, advice(&resort));
-    }
+fn show_advice(resort: Res<CurrentResort>, mut text: Single<&mut Text, With<Advice>>) {
+    text.set_if_neq(Text(advice(&resort)));
 }
 
 /// The most important thing to do next
@@ -280,7 +279,6 @@ fn advice(resort: &Resort) -> String {
             .iter()
             .any(|building| building.kind == kind)
     };
-    let missed = most_missed(resort);
     if resort.upkeep() > resort.money() {
         return format!(
             "Careful! At the end of the day you pay {} upkeep.",
@@ -297,7 +295,7 @@ fn advice(resort: &Resort) -> String {
     if !has(Kind::BeachBar) {
         return "Your guests want to have fun. Build a beach bar on the sand.".into();
     }
-    if let Some((kind, count)) = missed {
+    if let Some((kind, count)) = most_missed(resort) {
         let (wish, building) = match kind {
             Kind::Bungalow => ("tired", "Shorter ways help."),
             Kind::SnackBar => ("hungry", "Build another snack bar."),
@@ -305,8 +303,10 @@ fn advice(resort: &Resort) -> String {
         };
         return format!("{count} guests are {wish} and get annoyed. {building}");
     }
-    let is_rich = resort.money() >= MONEY_GOAL;
-    match (resort.happy_guests() >= HAPPY_GUESTS_GOAL, is_rich) {
+    match (
+        resort.happy_guests() >= HAPPY_GUESTS_GOAL,
+        resort.money() >= MONEY_GOAL,
+    ) {
         (true, _) => "Enough guests are happy. Now save money.".into(),
         (_, true) => "You have enough money. Now make more guests happy.".into(),
         _ => "Your guests are happy. More bungalows bring more guests, who also need more bars."
@@ -332,25 +332,24 @@ fn show_hint(
     pointer: Res<Pointer>,
     window: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
-    mut hint: Query<(&mut Node, &mut Text, &mut TextColor, &mut Visibility), With<Hint>>,
+    hint: Single<(&mut Node, &mut Text, &mut TextColor, &mut Visibility), With<Hint>>,
 ) {
     let (mouse, width) = (pointer.position / scale.0, window.width() / scale.0);
-    for (mut node, mut text, mut color, mut visibility) in &mut hint {
-        let Some(plan) = &preview.0 else {
-            visibility.set_if_neq(Visibility::Hidden);
-            continue;
-        };
-        visibility.set_if_neq(Visibility::Inherited);
-        write(&mut text, &plan.label);
-        color.set_if_neq(TextColor(if plan.is_possible { GOOD } else { BAD }));
-        // On the side of the mouse with more room
-        (node.left, node.right) = if mouse.x < width * 0.7 {
-            (px(mouse.x + 18.0), auto())
-        } else {
-            (auto(), px(width - mouse.x + 10.0))
-        };
-        node.top = px(mouse.y + 12.0);
-    }
+    let (mut node, mut text, mut color, mut visibility) = hint.into_inner();
+    let Some(plan) = &preview.0 else {
+        visibility.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    visibility.set_if_neq(Visibility::Inherited);
+    text.set_if_neq(Text(plan.label.clone()));
+    color.set_if_neq(TextColor(if plan.is_possible { GOOD } else { BAD }));
+    // On the side of the mouse with more room
+    (node.left, node.right) = if mouse.x < width * 0.7 {
+        (px(mouse.x + 18.0), auto())
+    } else {
+        (auto(), px(width - mouse.x + 10.0))
+    };
+    node.top = px(mouse.y + 12.0);
 }
 
 fn show_controls(tool: Res<Tool>, speed: Res<Speed>, mut controls: Query<(&Control, &mut Chosen)>) {
