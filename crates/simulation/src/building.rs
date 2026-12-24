@@ -49,6 +49,11 @@ impl Kind {
         }
     }
 
+    /// What the player gets back for demolishing it
+    pub fn refund(self) -> i32 {
+        self.price() / 2
+    }
+
     /// What it costs each day
     pub fn upkeep(self) -> i32 {
         match self {

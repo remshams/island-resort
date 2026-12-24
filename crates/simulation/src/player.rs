@@ -1,27 +1,26 @@
 //! A simulated player, who shows that the level is neither too easy nor too hard and builds
 //! the resort for measurements
-use crate::{Building, DAY, Island, Kind, Outcome, Resort, Tile};
+use crate::{Building, DAY, Island, Kind, Resort, Tile};
 
 /// Builds what guests need most as soon as there is enough money
-pub struct SimulatedPlayer {
+struct SimulatedPlayer {
     /// How many days of upkeep must be left after building
-    pub reserve_days: i32,
+    reserve_days: i32,
     /// The player stops building when there are this many buildings.
-    pub most_buildings: usize,
+    most_buildings: usize,
     /// How many bungalows one bar of each kind has to serve
-    pub bungalows_per_bar: usize,
-    /// The player builds at most once in this many steps.
-    pub hesitation: u32,
+    bungalows_per_bar: usize,
 }
 
 impl SimulatedPlayer {
-    /// Plays until the end of the game.
-    pub fn play(&self, resort: &mut Resort) -> Outcome {
+    /// Plays until the end of the game and builds at most once in `hesitation` steps.
+    #[cfg(test)]
+    fn play(&self, resort: &mut Resort, hesitation: u32) -> crate::Outcome {
         for step in 1u32.. {
             if let Some(outcome) = resort.outcome() {
                 return outcome;
             }
-            if step.is_multiple_of(self.hesitation) {
+            if step.is_multiple_of(hesitation) {
                 self.build(resort);
             }
             resort.step();
@@ -68,14 +67,14 @@ pub(crate) fn best_site(resort: &Resort, kind: Kind) -> Option<Tile> {
         .find(|tile| resort.check(kind, *tile).is_ok())
 }
 
-/// A resort with many buildings and guests, for measurements and pictures
+/// A resort with many buildings and guests, for measurements and pictures. After about a
+/// minute enough guests have gone home happy to win the season.
 pub fn full_resort(seed: u64) -> Resort {
     const PLENTY: i32 = 100_000;
     let player = SimulatedPlayer {
         reserve_days: 0,
         most_buildings: 60,
         bungalows_per_bar: 2,
-        hesitation: 1,
     };
     let mut resort = Resort::with_money(seed, PLENTY);
     while player.build(&mut resort) {}
@@ -88,35 +87,33 @@ pub fn full_resort(seed: u64) -> Resort {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::STEPS_PER_SECOND;
+    use crate::{Outcome, STEPS_PER_SECOND};
 
-    /// Someone new to the game: builds what is missing, but slowly and not without a reserve
+    /// Someone new to the game: builds what is missing, but not without a reserve
     const CAREFUL: SimulatedPlayer = SimulatedPlayer {
         reserve_days: 2,
         most_buildings: 14,
         bungalows_per_bar: 2,
-        hesitation: 15 * STEPS_PER_SECOND,
     };
+    const SLOW: u32 = 15 * STEPS_PER_SECOND;
+    const QUICK: u32 = STEPS_PER_SECOND;
 
-    fn outcomes(player: SimulatedPlayer) -> Vec<Outcome> {
-        [7, 1, 2, 3, 4, 5]
-            .map(|seed| player.play(&mut Resort::new(seed)))
-            .to_vec()
+    fn outcomes(player: SimulatedPlayer, hesitation: u32) -> [Outcome; 6] {
+        [7, 1, 2, 3, 4, 5].map(|seed| player.play(&mut Resort::new(seed), hesitation))
     }
 
     #[test]
     fn a_careful_player_wins() {
-        assert_eq!(outcomes(CAREFUL), [Outcome::Won; 6]);
+        assert_eq!(outcomes(CAREFUL, SLOW), [Outcome::Won; 6]);
     }
 
     #[test]
     fn a_player_who_spends_everything_runs_out_of_money() {
         let greedy = SimulatedPlayer {
             reserve_days: 0,
-            hesitation: 1,
             ..CAREFUL
         };
-        assert_eq!(outcomes(greedy), [Outcome::OutOfMoney; 6]);
+        assert_eq!(outcomes(greedy, QUICK), [Outcome::OutOfMoney; 6]);
     }
 
     #[test]
@@ -125,18 +122,17 @@ mod tests {
             most_buildings: 6,
             ..CAREFUL
         };
-        assert_eq!(outcomes(content), [Outcome::SeasonOver; 6]);
+        assert_eq!(outcomes(content, SLOW), [Outcome::SeasonOver; 6]);
     }
 
     #[test]
     fn a_player_who_never_stops_building_has_no_money_at_the_end() {
         let restless = SimulatedPlayer {
             most_buildings: usize::MAX,
-            hesitation: STEPS_PER_SECOND,
             reserve_days: 1,
             ..CAREFUL
         };
-        assert_eq!(outcomes(restless), [Outcome::SeasonOver; 6]);
+        assert_eq!(outcomes(restless, QUICK), [Outcome::SeasonOver; 6]);
     }
 
     #[test]
@@ -145,7 +141,7 @@ mod tests {
             bungalows_per_bar: usize::MAX,
             ..CAREFUL
         };
-        assert_eq!(outcomes(one_sided), [Outcome::SeasonOver; 6]);
+        assert_eq!(outcomes(one_sided, SLOW), [Outcome::SeasonOver; 6]);
     }
 
     #[test]
@@ -154,7 +150,7 @@ mod tests {
             most_buildings: 0,
             ..CAREFUL
         };
-        assert_eq!(outcomes(idle), [Outcome::SeasonOver; 6]);
+        assert_eq!(outcomes(idle, SLOW), [Outcome::SeasonOver; 6]);
     }
 
     #[test]

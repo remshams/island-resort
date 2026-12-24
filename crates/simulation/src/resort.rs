@@ -233,11 +233,6 @@ impl Resort {
         Ok(())
     }
 
-    /// What the player gets back for a building
-    pub fn refund(kind: Kind) -> i32 {
-        kind.price() / 2
-    }
-
     /// Takes the building away. Guests who live there go home annoyed.
     pub fn demolish(&mut self, id: BuildingId) {
         let Some(index) = self.buildings.iter().position(|building| building.id == id) else {
@@ -245,7 +240,7 @@ impl Resort {
         };
         let building = self.buildings.remove(index);
         self.ways.take_away(&building);
-        self.accounts.refunded += Self::refund(building.kind);
+        self.accounts.refunded += building.kind.refund();
         for index in 0..self.guests.len() {
             let guest = &mut self.guests[index];
             let is_homeless = guest.home.id == id;
@@ -295,6 +290,27 @@ impl Resort {
         }
     }
 
+    pub fn beds(&self) -> usize {
+        self.bungalows().count() * Kind::Bungalow.capacity()
+    }
+
+    pub fn beds_in_use(&self) -> usize {
+        self.bungalows()
+            .map(|bungalow| self.residents(bungalow))
+            .sum()
+    }
+
+    fn bungalows(&self) -> impl Iterator<Item = &Building> {
+        self.buildings
+            .iter()
+            .filter(|building| building.kind == Kind::Bungalow)
+    }
+
+    fn residents(&self, bungalow: &Building) -> usize {
+        let lives_there = |guest: &&Guest| guest.home.id == bungalow.id;
+        self.guests.iter().filter(lives_there).count()
+    }
+
     /// A guest gets off the boat if there is a free bed.
     fn welcome_guest(&mut self) {
         if !boat::lets_a_guest_off(self.step) {
@@ -311,11 +327,9 @@ impl Resort {
     }
 
     fn free_bungalow(&self) -> Option<Building> {
-        self.buildings.iter().copied().find(|building| {
-            let lives_there = |guest: &&Guest| guest.home.id == building.id;
-            building.kind == Kind::Bungalow
-                && self.guests.iter().filter(lives_there).count() < building.kind.capacity()
-        })
+        self.bungalows()
+            .find(|bungalow| self.residents(bungalow) < bungalow.kind.capacity())
+            .copied()
     }
 
     /// Guests at the pier leave with the boat and remember how it was.
@@ -634,6 +648,7 @@ mod tests {
             assert_eq!(guest.goes_home(), guest.home.id == gone);
         }
         // The other guests still have beds.
+        assert_eq!((resort.beds(), resort.beds_in_use()), (4, 4));
         assert_eq!(resort.free_bungalow(), None);
         pass_until(&mut resort, |resort| resort.annoyed_guests() == 4);
     }
