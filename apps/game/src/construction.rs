@@ -70,7 +70,12 @@ pub fn plugin(app: &mut App) {
                 // A click in the last moment of the season still comes before its end.
                 .before(resort::pass_time),
         )
-        .add_systems(PreUpdate, forget_mouse.before(PickingSystems::Backend))
+        .add_systems(
+            PreUpdate,
+            forget_mouse
+                .after(PickingSystems::ProcessInput)
+                .before(PickingSystems::Backend),
+        )
         .add_systems(OnExit(Screen::Playing), |mut tool: ResMut<Tool>| {
             *tool = Tool::None;
         });
