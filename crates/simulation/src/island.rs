@@ -20,6 +20,45 @@ pub struct Tile {
     pub z: usize,
 }
 
+impl Tile {
+    pub fn middle(self) -> Place {
+        Place {
+            x: self.x as f32 + 0.5,
+            z: self.z as f32 + 0.5,
+        }
+    }
+}
+
+/// Any point on the map
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub x: f32,
+    pub z: f32,
+}
+
+impl Place {
+    /// The tile below. Places outside the map belong to the nearest tile.
+    pub fn tile(self) -> Tile {
+        Tile {
+            x: tile_and_rest(self.x).0,
+            z: tile_and_rest(self.z).0,
+        }
+    }
+
+    pub fn distance(self, to: Self) -> f32 {
+        let (x, z) = (to.x - self.x, to.z - self.z);
+        (x * x + z * z).sqrt()
+    }
+
+    /// The place on the way to another one after a part of the way, from 0 to 1
+    pub fn toward(self, to: Self, part: f32) -> Self {
+        Self {
+            x: mix(self.x, to.x, part),
+            z: mix(self.z, to.z, part),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ground {
     Water,
@@ -72,6 +111,14 @@ impl Island {
 
     pub fn palms(&self) -> &[Palm] {
         &self.palms
+    }
+
+    /// This place is always on land.
+    pub fn middle(&self) -> Place {
+        Place {
+            x: Self::SIZE as f32 / 2.0,
+            z: Self::SIZE as f32 / 2.0,
+        }
     }
 
     /// The height of a tile corner. Both numbers go up to and including `Island::SIZE`.
@@ -235,6 +282,18 @@ mod tests {
     }
 
     #[test]
+    fn a_place_knows_its_tile_and_the_way_to_others() {
+        let place = TILE.middle();
+        assert_eq!(place, Place { x: 5.5, z: 7.5 });
+        assert_eq!(place.tile(), TILE);
+        let outside = Place { x: -1.0, z: 500.0 };
+        assert_eq!(outside.tile(), Tile { x: 0, z: 127 });
+        let other = Place { x: 8.5, z: 11.5 };
+        assert_eq!(place.distance(other), 5.0);
+        assert_eq!(place.toward(other, 0.5), Place { x: 7.0, z: 9.5 });
+    }
+
+    #[test]
     fn places_outside_the_map_have_the_height_of_the_edge() {
         let size = Island::SIZE;
         let island = sea_with(&[(0, 0, -3.0), (size, size, -5.0)]);
@@ -273,8 +332,9 @@ mod tests {
         }
 
         #[test]
-        fn every_island_has_beach_and_grass(seed: u64) {
+        fn every_island_has_beach_and_grass_around_a_dry_middle(seed: u64) {
             let island = Island::new(seed);
+            prop_assert!(island.ground(island.middle().tile()) != Ground::Water);
             for ground in [Ground::Beach, Ground::Grass] {
                 let count = Island::tiles().filter(|tile| island.ground(*tile) == ground).count();
                 prop_assert!(count >= 300, "only {count} tiles of {ground:?}");
