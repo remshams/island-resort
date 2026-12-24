@@ -6,7 +6,10 @@ use bevy::{
         prepass::{DepthPrepass, MotionVectorPrepass, NormalPrepass},
         tonemapping::Tonemapping,
     },
-    light::{AtmosphereEnvironmentMapLight, CascadeShadowConfigBuilder, DirectionalLightShadowMap},
+    light::{
+        AtmosphereEnvironmentMapLight, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
+        GeneratedEnvironmentMapLight,
+    },
     pbr::{AtmosphereSettings, ScreenSpaceAmbientOcclusion},
     post_process::bloom::Bloom,
     prelude::*,
@@ -79,6 +82,40 @@ fn adapt_sharpness(
     }
 }
 
+fn experiments(app: &mut App) {
+    use bevy::{diagnostic::DiagnosticsStore, time::common_conditions::once_after_real_delay};
+    use std::time::Duration;
+    if test("env=freeze") {
+        app.add_systems(
+            Update,
+            (|mut commands: Commands, camera: Single<Entity, With<IslandCamera>>| {
+                commands
+                    .entity(*camera)
+                    .remove::<GeneratedEnvironmentMapLight>();
+            })
+            .run_if(once_after_real_delay(Duration::from_secs(2))),
+        );
+    }
+    if test("profile") {
+        app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin)
+            .add_systems(
+                Update,
+                (|store: Res<DiagnosticsStore>| {
+                    let mut lines: Vec<_> = store
+                        .iter()
+                        .filter(|one| one.path().as_str().ends_with("elapsed_gpu"))
+                        .filter_map(|one| Some((one.average()?, one.path().as_str().to_owned())))
+                        .collect();
+                    lines.sort_by(|a, b| b.0.total_cmp(&a.0));
+                    for (time, path) in lines {
+                        println!("{time:.3} ms {path}");
+                    }
+                })
+                .run_if(once_after_real_delay(Duration::from_secs(12))),
+            );
+    }
+}
+
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quality {
     Low,
@@ -135,6 +172,7 @@ pub fn plugin(quality: Option<Quality>) -> impl Plugin {
                 .before(resize_picture)
                 .run_if(|| test("dynamic")),
         )
+        .add_plugins(experiments)
         .add_systems(PostStartup, show_picture)
         .add_systems(
             Update,
@@ -165,7 +203,35 @@ fn show_picture(
     if !test("env=off") {
         commands
             .entity(*camera)
-            .insert(AtmosphereEnvironmentMapLight::default());
+            .insert(AtmosphereEnvironmentMapLight {
+                size: UVec2::splat(if test("env=64") {
+                    64
+                } else if test("env=32") {
+                    32
+                } else {
+                    128
+                }),
+                ..default()
+            });
+    }
+    if test("filter=temporal") {
+        commands
+            .entity(*camera)
+            .insert(bevy::light::ShadowFilteringMethod::Temporal);
+    }
+    if test("filter=hardware") {
+        commands
+            .entity(*camera)
+            .insert(bevy::light::ShadowFilteringMethod::Hardware2x2);
+    }
+    if test("sky=small") {
+        commands.entity(*camera).insert(AtmosphereSettings {
+            sky_view_lut_size: UVec2::new(200, 100),
+            multiscattering_lut_dirs: 32,
+            multiscattering_lut_samples: 10,
+            aerial_view_lut_size: UVec3::splat(16),
+            ..default()
+        });
     }
     commands.spawn((
         Camera2d,
@@ -280,6 +346,8 @@ fn apply_to_sun(mut commands: Commands, quality: Res<Quality>, sun: Single<Entit
     let (size, num_cascades, maximum_distance) = match *quality {
         Quality::Low => (2048, 3, 180.0),
         Quality::High if test("shadow=low") => (2048, 3, 180.0),
+        Quality::High if test("shadow=2048") => (2048, 4, 260.0),
+        Quality::High if test("shadow=3") => (4096, 3, 260.0),
         Quality::High => (4096, 4, 260.0),
     };
     commands.insert_resource(DirectionalLightShadowMap { size });
