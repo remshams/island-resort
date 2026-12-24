@@ -219,6 +219,29 @@ mod tests {
         assert!(!tile_with([0.0, 0.1, 0.1, 0.1]).is_building_ground(TILE));
     }
 
+    /// Pins every height and palm of one island in a single number, so that no change alters
+    /// existing islands by accident.
+    ///
+    /// If this fails after a change that should not touch the terrain, the change has a bug. If
+    /// the terrain changes on purpose, look at the new island with `--screenshot`, put the new
+    /// number here and say in the commit that all islands change. Once games can be saved, that
+    /// also changes the ground below the buildings of saved games.
+    #[test]
+    fn island_7_stays_the_same() {
+        let island = Island::new(7);
+        let palms = island.palms.iter();
+        let numbers = palms.flat_map(|palm| [palm.x, palm.z, palm.height, palm.turn]);
+        let fingerprint = island
+            .heights
+            .iter()
+            .copied()
+            .chain(numbers)
+            .fold(0u64, |sum, number| {
+                sum.wrapping_mul(31).wrapping_add(number.to_bits().into())
+            });
+        assert_eq!(fingerprint, 6_886_609_717_011_742_098);
+    }
+
     /// Random seeds almost never find an island this steep.
     #[test]
     fn a_very_hilly_island_has_room_for_a_resort() {
