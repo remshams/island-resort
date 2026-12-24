@@ -1,5 +1,5 @@
 //! A guest: what they want, how they feel and what they are doing
-use crate::{Building, BuildingId, Kind, Place, STEPS_PER_SECOND, noise::random, resort::DAY};
+use crate::{Building, BuildingId, DAY, Kind, Place, STEPS_PER_SECOND, noise::random};
 
 // Each random feature gets its own numbers.
 const WANTS: u64 = 101;

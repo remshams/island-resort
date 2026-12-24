@@ -1,13 +1,11 @@
 //! The resort: buildings, guests and money, from the first day of the season to the last
 use crate::{
-    Building, BuildingId, Guest, GuestId, Island, Kind, Place, STEPS_PER_SECOND, Tile, boat,
+    Building, BuildingId, DAY, Guest, GuestId, Island, Kind, Place, Tile, boat,
     building::footprint,
     guest::{Activity, Destination},
     ways::Ways,
 };
 
-/// Steps in a day
-pub const DAY: u32 = 40 * STEPS_PER_SECOND;
 pub const SEASON_DAYS: u32 = 12;
 /// The player wins with this many happy guests and this much money at the same time.
 pub const HAPPY_GUESTS_GOAL: u32 = 60;
@@ -423,6 +421,7 @@ impl Resort {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::STEPS_PER_SECOND;
     use crate::player::best_site;
     use proptest::prelude::*;
 

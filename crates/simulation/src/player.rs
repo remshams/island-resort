@@ -1,6 +1,6 @@
 //! A simulated player, who shows that the level is neither too easy nor too hard and builds
 //! the resort for measurements
-use crate::{Building, Island, Kind, Outcome, Resort, Tile, resort::DAY};
+use crate::{Building, DAY, Island, Kind, Outcome, Resort, Tile};
 
 /// Builds what guests need most as soon as there is enough money
 pub struct SimulatedPlayer {
