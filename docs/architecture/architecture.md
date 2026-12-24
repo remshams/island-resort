@@ -148,7 +148,7 @@ mesh and one material, so the graphics card draws them together.
   surrounds every island".
 - Unit and property tests in `apps/game` cover each module except `hud`, `island` and
   the sky without a window. One rule holds for every mesh: its triangles face the side
-  of their normals, because Bevy turns the light around otherwise.
+  of their normals, because Bevy otherwise hides them or turns the light around.
 - `cargo test -- --ignored` starts the real game with both qualities and checks that it
   saves a picture and quits.
 
