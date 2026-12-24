@@ -94,7 +94,7 @@ fn change_speed(mut speed: ResMut<Speed>, keys: Res<ButtonInput<KeyCode>>) {
     }
 }
 
-fn pass_time(
+pub fn pass_time(
     mut resort: ResMut<CurrentResort>,
     speed: Res<Speed>,
     time: Res<Time>,

@@ -1,17 +1,18 @@
 //! Building and demolishing with the mouse
 use bevy::{
     picking::{
+        PickingSystems,
         hover::Hovered,
         pointer::{PointerId, PointerLocation},
     },
     prelude::*,
-    window::PrimaryWindow,
+    window::{CursorLeft, PrimaryWindow},
 };
 use simulation::{Island, Kind, Obstacle, Resort, Tile};
 
 use crate::{
     camera::{self, IslandCamera, PictureNode},
-    resort::{CurrentResort, Screen},
+    resort::{self, CurrentResort, Screen},
     widgets::money,
 };
 
@@ -65,8 +66,11 @@ pub fn plugin(app: &mut App) {
                 plan,
             )
                 .chain()
-                .in_set(Input),
+                .in_set(Input)
+                // A click in the last moment of the season still comes before its end.
+                .before(resort::pass_time),
         )
+        .add_systems(PreUpdate, forget_mouse.before(PickingSystems::Backend))
         .add_systems(OnExit(Screen::Playing), |mut tool: ResMut<Tool>| {
             *tool = Tool::None;
         });
@@ -92,6 +96,21 @@ impl Tool {
     }
 }
 
+/// Without this the last place would count until the mouse comes back to the window.
+fn forget_mouse(
+    mut left: MessageReader<CursorLeft>,
+    mice: Query<(&PointerId, &mut PointerLocation)>,
+) {
+    if left.read().count() == 0 {
+        return;
+    }
+    for (id, mut mouse) in mice {
+        if id.is_mouse() {
+            mouse.location = None;
+        }
+    }
+}
+
 fn point(
     mut pointer: ResMut<Pointer>,
     mice: Query<(&PointerId, &PointerLocation)>,
@@ -104,14 +123,12 @@ fn point(
         .iter()
         .find(|(id, _)| id.is_mouse())
         .and_then(|(_, mouse)| mouse.location());
-    let Some(location) = location else {
-        return;
-    };
-    pointer.position = location.position;
-    pointer.tile = picture
-        .get()
-        .then_some(location.position)
-        .and_then(|mouse| camera::ray_below(mouse, window.size(), camera.0, camera.1))
+    if let Some(location) = location {
+        pointer.position = location.position;
+    }
+    pointer.tile = location
+        .filter(|_| picture.get())
+        .and_then(|mouse| camera::ray_below(mouse.position, window.size(), camera.0, camera.1))
         .and_then(|ray| tile_below(ray, resort.island()));
 }
 
@@ -226,6 +243,11 @@ fn reason(obstacle: Obstacle) -> String {
 
 #[cfg(test)]
 mod tests {
+    use bevy::{
+        camera::NormalizedRenderTarget,
+        picking::pointer::{Location, PointerMap},
+    };
+
     use super::*;
 
     fn looking_at(target: Vec3, from: Vec3) -> Ray3d {
@@ -384,6 +406,35 @@ mod tests {
         let demolish = planned(&resort, Tool::Demolish, edge).unwrap();
         assert_eq!((demolish.tile, demolish.is_possible), (tile, true));
         assert_eq!(demolish.label, "Demolish, $250 back");
+    }
+
+    #[test]
+    fn the_mouse_is_nowhere_after_it_left_the_window() {
+        let mut app = App::new();
+        app.add_message::<CursorLeft>()
+            .init_resource::<PointerMap>()
+            .add_systems(Update, forget_mouse);
+        let location = Location {
+            target: NormalizedRenderTarget::None {
+                width: 1,
+                height: 1,
+            },
+            position: Vec2::ONE,
+        };
+        let mouse = app
+            .world_mut()
+            .spawn((PointerId::Mouse, PointerLocation::new(location)))
+            .id();
+        let is_known = |app: &mut App| {
+            app.update();
+            let place = app.world().get::<PointerLocation>(mouse).unwrap();
+            place.location().is_some()
+        };
+        assert!(is_known(&mut app));
+        app.world_mut().write_message(CursorLeft {
+            window: Entity::PLACEHOLDER,
+        });
+        assert!(!is_known(&mut app));
     }
 
     #[test]
