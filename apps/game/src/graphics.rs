@@ -8,6 +8,7 @@ use bevy::{
     },
     light::{AtmosphereEnvironmentMapLight, CascadeShadowConfigBuilder, DirectionalLightShadowMap},
     pbr::{AtmosphereSettings, ScreenSpaceAmbientOcclusion},
+    picking::hover::Hovered,
     post_process::bloom::Bloom,
     prelude::*,
     render::{
@@ -63,6 +64,12 @@ impl Quality {
 #[derive(Resource)]
 struct Picture(Handle<Image>);
 
+/// The part of the window that shows the picture. `Hovered` tells whether the mouse is on the
+/// island or on something in front of it.
+#[derive(Component)]
+#[require(Hovered)]
+pub struct PictureNode;
+
 /// `quality` is what the player asked for on the command line.
 pub fn plugin(quality: Option<Quality>) -> impl Plugin {
     move |app: &mut App| {
@@ -113,6 +120,7 @@ fn show_picture(
         IsDefaultUiCamera,
     ));
     commands.spawn((
+        PictureNode,
         ImageNode::new(picture.clone()),
         Node {
             position_type: PositionType::Absolute,
