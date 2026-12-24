@@ -205,6 +205,7 @@ mod tests {
     use simulation::{Kind, Place, Resort};
 
     use super::*;
+    use crate::construction::{Plan, Tool};
     use crate::scenery::surface::assert_normals_point_to_the_front;
     use proptest::prelude::*;
 
@@ -255,6 +256,17 @@ mod tests {
             is_visible(&|resort| resort.demolish(resort.buildings()[0].id)),
             [true, true]
         );
+        for (is_possible, is_visible) in [(true, false), (false, true)] {
+            app.insert_resource(Preview(Some(Plan {
+                tool: Tool::Build(Kind::Bungalow),
+                tile,
+                is_possible,
+                label: String::new(),
+            })));
+            app.update();
+            let palm = app.world().get::<Visibility>(palm).unwrap();
+            assert_eq!(*palm != Visibility::Hidden, is_visible);
+        }
     }
 
     proptest! {

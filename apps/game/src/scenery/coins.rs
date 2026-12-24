@@ -37,20 +37,23 @@ fn prepare(
     ));
 }
 
-/// Someone in a building
-type Visit = (GuestId, Building);
+/// Someone in a building, and what they paid until then
+type Visit = (GuestId, Building, i32);
 
 fn visits(resort: &Resort) -> Vec<Visit> {
-    let visit = |guest: &Guest| Some((guest.id(), guest.visits()?));
+    let visit = |guest: &Guest| Some((guest.id(), guest.visits()?, guest.spent()));
     resort.guests().iter().filter_map(visit).collect()
 }
 
 /// The buildings of the visits that ended with a payment. Demolishing ends visits without one.
 fn paid(before: &[Visit], resort: &Resort) -> Vec<Building> {
-    let now = visits(resort);
+    let has_paid = |(id, _, spent): &&Visit| {
+        let mut guests = resort.guests().iter();
+        guests.any(|guest| guest.id() == *id && guest.spent() > *spent)
+    };
     before
         .iter()
-        .filter(|visit| !now.contains(visit) && resort.buildings().contains(&visit.1))
+        .filter(has_paid)
         .map(|visit| visit.1)
         .collect()
 }
@@ -119,9 +122,12 @@ mod tests {
 
     #[test]
     fn demolishing_pays_nothing() {
-        let mut resort = simulation::full_resort(7);
+        let resort = simulation::full_resort(7);
         let before = visits(&resort);
-        resort.demolish(before[0].1.id);
-        assert!(paid(&before, &resort).is_empty());
+        for building in resort.buildings() {
+            let mut resort = resort.clone();
+            resort.demolish(building.id);
+            assert_eq!(paid(&before, &resort), []);
+        }
     }
 }
