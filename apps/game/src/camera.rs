@@ -32,6 +32,19 @@ pub struct IslandCamera;
 #[require(Hovered)]
 pub struct PictureNode;
 
+/// The line of sight below the mouse. The picture can have fewer pixels than the window.
+pub fn ray_below(
+    mouse: Vec2,
+    window: Vec2,
+    camera: &Camera,
+    place: &GlobalTransform,
+) -> Option<Ray3d> {
+    let picture = camera.logical_viewport_size()?;
+    camera
+        .viewport_to_world(place, mouse / window * picture)
+        .ok()
+}
+
 /// Where the camera is and what it looks at. Angles are in radians.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct View {
